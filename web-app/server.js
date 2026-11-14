@@ -2010,7 +2010,10 @@ function getClientIp(req) {
 }
 
 function getRequestCategory(pathname, parsedUrl) {
-  if (pathname.includes("/search")) return "search";
+  if (pathname.includes("/search")) {
+    const type = parsedUrl?.searchParams?.get("type") || "all";
+    return `search:${type}`;
+  }
   if (pathname.includes("/resolve-track") || pathname.includes("/resolve")) return "resolve";
   if (pathname.includes("/radio")) return "radio";
   if (pathname.includes("/stream-audio") || pathname.includes("/stream")) {
@@ -2079,9 +2082,9 @@ function registerIncomingRequest(req, res, pathname, parsedUrl) {
     dropInFlightRequest(prev, "newer request received in platform slot");
   }
 
-  // 2. Heavy Compute Operations Guard (isolated per platform):
-  if (category === "search" || category === "resolve") {
-    const heavySlotKey = `${clientIp}::${platform}::heavy`;
+  // 2. Heavy Compute Operations Guard (isolated per platform & specific category):
+  if (category.startsWith("search") || category === "resolve") {
+    const heavySlotKey = `${clientIp}::${platform}::heavy_${category}`;
     if (inFlightRequests.has(heavySlotKey)) {
       const prevHeavy = inFlightRequests.get(heavySlotKey);
       dropInFlightRequest(prevHeavy, "newer heavy compute request received from platform");

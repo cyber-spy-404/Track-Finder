@@ -5694,39 +5694,24 @@ async function handleSearch(query) {
     searchBody.innerHTML = `<tr><td colspan="4" style="color: var(--text-subdued); padding: 24px; text-align: center;"><div style="display:inline-flex; align-items:center; gap:8px;"><span class="pulse-dot"></span> Searching for "${escapeHtml(q)}"...</div></td></tr>`;
   }
 
-  // 1. FAST STREAM: Fetch Tracks in Parallel (Resolves instantly in ~150ms)
-  fetch(resolveApiUrl(`/api/search?type=tracks&q=${encodeURIComponent(q)}&filterMode=${encodeURIComponent(currentFilterMode)}`), {
+  // Unified High-Speed Search: Retrieves both Tracks and Playlists in ONE network call (<200ms)
+  fetch(resolveApiUrl(`/api/search?q=${encodeURIComponent(q)}&filterMode=${encodeURIComponent(currentFilterMode)}`), {
     signal: currentSignal
   })
     .then(r => r.json())
     .then(data => {
       if (currentSignal.aborted || data.dropped) return;
-      if (data.success && Array.isArray(data.results)) {
-        renderSearchResultsTracks(data.results, q);
+      if (data.success) {
+        renderSearchResultsTracks(Array.isArray(data.results) ? data.results : [], q);
+        renderSearchResultsPlaylists(Array.isArray(data.playlists) ? data.playlists : [], q);
       } else {
         renderSearchResultsTracks([], q);
-      }
-    })
-    .catch(err => {
-      if (err.name === "AbortError" || currentSignal.aborted) return;
-      if (searchBody) searchBody.innerHTML = `<tr><td colspan="4" style="color: var(--text-subdued); padding: 24px; text-align: center;">Track search error: ${escapeHtml(err.message)}</td></tr>`;
-    });
-
-  // 2. PARALLEL STREAM: Fetch Playlists in Parallel (Resolves in ~180-250ms)
-  fetch(resolveApiUrl(`/api/search?type=playlists&q=${encodeURIComponent(q)}&filterMode=${encodeURIComponent(currentFilterMode)}`), {
-    signal: currentSignal
-  })
-    .then(r => r.json())
-    .then(data => {
-      if (currentSignal.aborted || data.dropped) return;
-      if (data.success && Array.isArray(data.playlists)) {
-        renderSearchResultsPlaylists(data.playlists, q);
-      } else {
         renderSearchResultsPlaylists([], q);
       }
     })
     .catch(err => {
       if (err.name === "AbortError" || currentSignal.aborted) return;
+      if (searchBody) searchBody.innerHTML = `<tr><td colspan="4" style="color: var(--text-subdued); padding: 24px; text-align: center;">Track search error: ${escapeHtml(err.message)}</td></tr>`;
       if (searchPlaylistsSec) searchPlaylistsSec.style.display = "none";
     });
 }
