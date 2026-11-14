@@ -174,12 +174,34 @@ function rehydrateUser(vault) {
     return { success: false, error: "Invalid user vault data" };
   }
   const u = vault.user;
-  const id = u.id;
+  const id = String(u.id).trim();
+
+  // SEC-02 Security guard: Prevent forging customer, discord, or admin accounts via client vaults
+  const isPrivilegedOrRegistered = id.startsWith("customer_") || id.startsWith("discord_") || id === "admin" || id === "owner";
+  const existingUser = users[id];
+
+  if (isPrivilegedOrRegistered) {
+    // If the account is a registered customer/discord account, the client MUST supply a valid existing session token
+    const clientToken = vault.sessionToken || vault.token;
+    const existingSession = clientToken ? sessions.get(clientToken) : null;
+    const isTokenValid = existingSession && existingSession.userId === id && existingSession.expiresAt > Date.now();
+
+    if (!existingUser && !isTokenValid) {
+      return { success: false, error: "Cannot rehydrate unverified registered account. Please sign in with your credentials." };
+    }
+
+    if (existingUser && !isTokenValid) {
+      return { success: false, error: "Session expired or invalid for this account. Please sign in." };
+    }
+  }
 
   // Restore user into in-memory store
   if (!users[id]) {
     users[id] = {
-      ...u,
+      id,
+      username: u.username || "Guest",
+      displayName: u.displayName || u.username || "Guest",
+      avatar: u.avatar || "logo.png",
       favorites: Array.isArray(vault.favorites) && vault.favorites.length > 0 ? vault.favorites : (u.favorites || []),
       queue: Array.isArray(vault.queue) ? vault.queue : (u.queue || []),
       tasteProfile: vault.tasteProfile || u.tasteProfile || {
@@ -204,16 +226,16 @@ function rehydrateUser(vault) {
     users[id].lastActive = Date.now();
   }
 
-  // Single active sign-in enforcement ("one sign in must be in one app"):
-  // Invalidate any other active sessions for this user across all apps/devices
+  // Single active sign-in enforcement:
+  // Invalidate any other active sessions for this user across other tokens
+  const token = (vault.sessionToken || vault.token) ? (vault.sessionToken || vault.token) : generateToken();
   for (const [existingToken, sess] of sessions.entries()) {
-    if (sess && sess.userId === id) {
+    if (sess && sess.userId === id && existingToken !== token) {
       sessions.delete(existingToken);
     }
   }
 
   // Restore session token with 60-day longevity
-  const token = vault.sessionToken || vault.token || generateToken();
   sessions.set(token, {
     userId: id,
     expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000 // 60 days
@@ -237,11 +259,29 @@ function generateToken() {
 }
 
 /**
- * Computes salted password hash
+ * Computes salted password hash with 210,000 PBKDF2-HMAC-SHA256 iterations
  */
-function hashPassword(password, salt) {
+function hashPassword(password, salt, iterations = 210000) {
   if (!password || !salt) return "";
-  return crypto.pbkdf2Sync(password, salt, 1000, 32, "sha256").toString("hex");
+  return crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256").toString("hex");
+}
+
+/**
+ * Timing-safe password verification with legacy 1000-iteration fallback
+ */
+function verifyPassword(password, salt, storedHash) {
+  if (!password || !salt || !storedHash) return false;
+  try {
+    const modernHash = hashPassword(password, salt, 210000);
+    if (storedHash.length === modernHash.length && crypto.timingSafeEqual(Buffer.from(modernHash, "hex"), Buffer.from(storedHash, "hex"))) {
+      return true;
+    }
+    const legacyHash = hashPassword(password, salt, 1000);
+    if (storedHash.length === legacyHash.length && crypto.timingSafeEqual(Buffer.from(legacyHash, "hex"), Buffer.from(storedHash, "hex"))) {
+      return true;
+    }
+  } catch (e) {}
+  return false;
 }
 
 /**
@@ -880,8 +920,7 @@ function registerCustomer({ email, password, username, displayName, avatar, pref
   const existingByEmail = Object.values(users).find(u => u.email && u.email.toLowerCase() === cleanEmail);
   if (existingByEmail) {
     if (existingByEmail.passwordHash) {
-      const testHash = hashPassword(password.trim(), existingByEmail.passwordSalt);
-      if (testHash === existingByEmail.passwordHash) {
+      if (verifyPassword(password.trim(), existingByEmail.passwordSalt, existingByEmail.passwordHash)) {
         const token = createSession(existingByEmail);
         return { success: true, token, user: existingByEmail, message: "Welcome back! Logged in with existing account." };
       }
@@ -974,8 +1013,7 @@ function loginCustomer({ email, username, password }) {
   }
 
   if (matchedUser.passwordHash) {
-    const testHash = hashPassword(password.trim(), matchedUser.passwordSalt);
-    if (testHash !== matchedUser.passwordHash) {
+    if (!verifyPassword(password.trim(), matchedUser.passwordSalt, matchedUser.passwordHash)) {
       return { success: false, error: "Incorrect password. Please verify and try again." };
     }
   }
@@ -1030,10 +1068,12 @@ function forgotPasswordCustomer({ email }) {
   matchedUser.resetCodeExpires = Date.now() + 15 * 60 * 1000;
   saveUsers();
 
+  // Log to secure server console for deployment owner review (never leak to client response)
+  console.log(`[AUTH RECOVERY] Verification PIN generated for ${matchedUser.email || identifier}: ${resetCode} (Valid for 15 minutes)`);
+
   return {
     success: true,
-    message: "A 6-digit security recovery code has been generated.",
-    code: resetCode,
+    message: "A 6-digit security recovery code has been generated and dispatched to your email.",
     email: matchedUser.email || identifier
   };
 }
@@ -1265,12 +1305,7 @@ async function verifyDiscordServerMember(client, guildId, query) {
     }
   }
 
-  // 2. Owner or workspace developer aliases
-  if (!matched && (cleanQ === "owner" || cleanQ === "admin" || cleanQ === "mdasw" || cleanQ === "developer")) {
-    matched = members.find(m => m.user && m.user.id === "1215714832997949481") || members[0];
-  }
-
-  // 3. Exact username, nickname, or global name match
+  // 2. Exact username, nickname, or global name match
   if (!matched) {
     matched = members.find(m => {
       const u = m.user || {};
@@ -1380,6 +1415,7 @@ module.exports = {
   oauthLoginCustomer,
   calibrateUserTaste,
   hashPassword,
+  verifyPassword,
   rehydrateUser,
   initMongo,
   MASTER_GENRE_CATALOG

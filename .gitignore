@@ -21,11 +21,15 @@ node_modules/
 # Temporary, Binary and Media files
 *.jar
 *.apk
+*.exe
 *.log
 *.part
 scratch/
 test_stream.part
-data/sessions.json
+**/data/sessions.json
+**/data/sessions*.json
+spotify_trending_cache.json
+**/spotify_trending_cache.json
 screenshot*.png
 view_*.png
 

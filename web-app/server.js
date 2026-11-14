@@ -383,6 +383,11 @@ setTimeout(ensureYtDlpBinary, 200);
 
 function executeYtDlp(args, options, callback) {
   const runArgs = [...args];
+  const runOptions = { ...(options || {}) };
+  if (!runOptions.signal || typeof runOptions.signal !== "object" || typeof runOptions.signal.aborted !== "boolean") {
+    delete runOptions.signal;
+  }
+
   // Enable VisionOS and Android VR clients for YouTube extraction to bypass datacenter IP bot detection
   if (!runArgs.includes("--extractor-args")) {
     runArgs.unshift("--extractor-args", "youtube:player_client=visionos,android_vr");
@@ -394,13 +399,13 @@ function executeYtDlp(args, options, callback) {
   const runWithFallback = (bin) => {
     const tryPythonAndSystem = (primaryErr, primaryStderr) => {
       const pythonCmd = process.env.PYTHON_PATH || (process.platform === "win32" ? "python" : "python3");
-      execFile(pythonCmd, ["-m", "yt_dlp", ...runArgs], options, (err, stdout, stderr) => {
-        if (options?.signal?.aborted || err?.name === "AbortError") {
+      execFile(pythonCmd, ["-m", "yt_dlp", ...runArgs], runOptions, (err, stdout, stderr) => {
+        if (runOptions?.signal?.aborted || err?.name === "AbortError") {
           return callback(new Error("Request aborted"), "", "");
         }
         if (err) {
-          return execFile("yt-dlp", runArgs, options, (err2, stdout2, stderr2) => {
-            if (options?.signal?.aborted || err2?.name === "AbortError") {
+          return execFile("yt-dlp", runArgs, runOptions, (err2, stdout2, stderr2) => {
+            if (runOptions?.signal?.aborted || err2?.name === "AbortError") {
               return callback(new Error("Request aborted"), "", "");
             }
             // If fallback commands are not found (ENOENT), return the primary binary's actual output/error
@@ -415,14 +420,14 @@ function executeYtDlp(args, options, callback) {
     };
 
     if (bin && fs.existsSync(bin)) {
-      return execFile(bin, runArgs, options, (err, stdout, stderr) => {
-        if (options?.signal?.aborted || err?.name === "AbortError") {
+      return execFile(bin, runArgs, runOptions, (err, stdout, stderr) => {
+        if (runOptions?.signal?.aborted || err?.name === "AbortError") {
           return callback(new Error("Request aborted"), "", "");
         }
         if (err) {
           console.warn("[executeYtDlp] localBinary direct failed:", err.message, (stderr || "").trim());
           if (process.platform !== "win32") {
-            return execFile("python3", [bin, ...runArgs], options, (pyErr, pyStdout, pyStderr) => {
+            return execFile("python3", [bin, ...runArgs], runOptions, (pyErr, pyStdout, pyStderr) => {
               if (options?.signal?.aborted || pyErr?.name === "AbortError") {
                 return callback(new Error("Request aborted"), "", "");
               }
@@ -592,22 +597,35 @@ async function searchJioSaavn(query, limit = 10, signal = null) {
   }
 }
 
-// Fast Lavalink Search
-async function searchLavalinkTracks(query, limit = 15, signal = null) {
+// Fast Lavalink Search (Supports ytmsearch, ytsearch, or direct URL)
+async function searchLavalinkTracks(query, limit = 15, signal = null, prefix = "ytsearch:") {
   if (signal?.aborted) return [];
   try {
     const lavalinkUrl = process.env.LAVALINK_URL || "http://lavalink.jirayu.net:13592";
     const lavalinkAuth = process.env.LAVALINK_AUTH || "youshallnotpass";
-    const timeoutSignal = AbortSignal.timeout(2800);
+    const timeoutSignal = AbortSignal.timeout(3200);
     const fetchSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-    const res = await fetch(`${lavalinkUrl}/v4/loadtracks?identifier=ytsearch:${encodeURIComponent(query)}`, {
+
+    const isDirectUrl = typeof query === "string" && (query.startsWith("http://") || query.startsWith("https://"));
+    const identifier = isDirectUrl ? encodeURIComponent(query) : `${prefix}${encodeURIComponent(query)}`;
+
+    const res = await fetch(`${lavalinkUrl}/v4/loadtracks?identifier=${identifier}`, {
       headers: { Authorization: lavalinkAuth },
       signal: fetchSignal
     });
     const d = await res.json();
     if (signal?.aborted) return [];
-    const tracks = d.data?.length ? d.data : (d.data?.tracks || []);
-    if (Array.isArray(tracks) && tracks.length > 0) {
+
+    let tracks = [];
+    if (Array.isArray(d.data)) {
+      tracks = d.data;
+    } else if (d.data?.tracks && Array.isArray(d.data.tracks)) {
+      tracks = d.data.tracks;
+    } else if (d.data?.info) {
+      tracks = [d.data];
+    }
+
+    if (tracks.length > 0) {
       return tracks
         .filter(t => t && t.info && t.info.title)
         .map(t => ({
@@ -618,26 +636,103 @@ async function searchLavalinkTracks(query, limit = 15, signal = null) {
           artworkUrl: t.info.artworkUrl || `https://i.ytimg.com/vi/${t.info.identifier}/hqdefault.jpg`,
           url: t.info.uri || `https://www.youtube.com/watch?v=${t.info.identifier}`,
           encoded: t.encoded,
-          source: "youtube"
+          source: t.info.sourceName || "youtube"
         })).slice(0, limit);
     }
   } catch (lavalinkErr) {}
   return [];
 }
 
-// Multi-Source Search (JioSaavn + Lavalink + yt-dlp)
+// Search Relevance Calculator
+function calculateSearchRelevance(query, title, author, source) {
+  const qNorm = (query || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  const tNorm = (title || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  const aNorm = (author || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+  const qWords = qNorm.split(/\s+/).filter(w => w.length >= 2);
+  if (qWords.length === 0) return 10;
+
+  let score = 0;
+  // Exact full query match in title
+  if (tNorm === qNorm) score += 100;
+  else if (tNorm.startsWith(qNorm) || tNorm.includes(` ${qNorm} `)) score += 80;
+  else if (tNorm.includes(qNorm)) score += 65;
+
+  // Word-by-word matching
+  const matchedInTitle = qWords.filter(w => tNorm.includes(w)).length;
+  const matchedInAuthor = qWords.filter(w => aNorm.includes(w)).length;
+  score += (matchedInTitle / qWords.length) * 50;
+  score += (matchedInAuthor / qWords.length) * 35;
+
+  // Source quality weighting
+  if (source === "youtube") score += 10;
+  if (source === "jiosaavn") score += 14; // High-bitrate 320kbps CD-quality audio
+
+  // Demote covers, parodies, 1-hour loops, reaction videos unless specifically queried
+  if (!qNorm.includes("cover") && tNorm.includes("cover")) score -= 25;
+  if (!qNorm.includes("loop") && (tNorm.includes("1 hour") || tNorm.includes("10 hour") || tNorm.includes("loop"))) score -= 40;
+  if (!qNorm.includes("remix") && (tNorm.includes("remix") || tNorm.includes("mashup"))) score -= 15;
+  if (!qNorm.includes("reaction") && tNorm.includes("reaction")) score -= 60;
+  if (!qNorm.includes("karaoke") && tNorm.includes("karaoke")) score -= 30;
+
+  return score;
+}
+
+// Multi-Source Search (JioSaavn + Lavalink YTM/YT + yt-dlp) with Intelligent Relevance Ranking
 async function searchYouTubeMulti(query, limit = 20, signal = null) {
   if (signal?.aborted) return [];
-  const cacheKey = (query || "").trim().toLowerCase();
+  const cleanQ = (query || "").trim();
+  if (!cleanQ) return [];
+
+  const cacheKey = cleanQ.toLowerCase();
   if (searchCache.has(cacheKey)) {
     const cached = searchCache.get(cacheKey);
-    if (Date.now() - cached.time < 3600000 && Array.isArray(cached.results) && cached.results.length >= limit) {
+    if (Date.now() - cached.time < 600000 && Array.isArray(cached.results) && cached.results.length >= limit) {
       return cached.results.slice(0, limit);
     }
   }
 
-  const surah = resolveSurahInfo(query);
-  const isQueryIslamic = isIslamicQuery(query) || Boolean(surah);
+  // Exact Link Check 1: YouTube Video URL
+  const ytVideoMatch = cleanQ.match(/[?&]v=([a-zA-Z0-9_-]{11})/i) ||
+                       cleanQ.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i) ||
+                       cleanQ.match(/\/shorts\/([a-zA-Z0-9_-]{11})/i);
+  if (ytVideoMatch && ytVideoMatch[1]) {
+    const vId = ytVideoMatch[1];
+    const canonicalYt = `https://www.youtube.com/watch?v=${vId}`;
+    try {
+      const directResolved = await resolveMediaTrack(canonicalYt, "filterless", signal);
+      if (directResolved) {
+        const item = {
+          id: `yt-${vId}`,
+          title: directResolved.title || "YouTube Audio",
+          author: directResolved.author || "YouTube",
+          duration: directResolved.duration || 0,
+          artworkUrl: directResolved.artworkUrl || `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`,
+          url: canonicalYt,
+          streamUrl: directResolved.streamUrl,
+          rawStreamUrl: directResolved.rawStreamUrl,
+          proxyStreamUrl: `/api/stream-audio?url=${encodeURIComponent(directResolved.streamUrl || canonicalYt)}`,
+          source: "youtube",
+          exactMatch: true
+        };
+        searchCache.set(cacheKey, { time: Date.now(), results: [item] });
+        return [item];
+      }
+    } catch (_) {}
+  }
+
+  // Exact Link Check 2: Spotify URL
+  if (isSpotifyUrl(cleanQ) || (cleanQ.startsWith("http") && cleanQ.includes("spotify.com"))) {
+    try {
+      const spData = await resolveSpotifyLink(cleanQ);
+      if (spData && Array.isArray(spData.tracks) && spData.tracks.length > 0) {
+        searchCache.set(cacheKey, { time: Date.now(), results: spData.tracks });
+        return spData.tracks.slice(0, limit);
+      }
+    } catch (_) {}
+  }
+
+  const surah = resolveSurahInfo(cleanQ);
+  const isQueryIslamic = isIslamicQuery(cleanQ) || Boolean(surah);
 
   let combined = [];
   if (surah) {
@@ -653,30 +748,57 @@ async function searchYouTubeMulti(query, limit = 20, signal = null) {
       rawStreamUrl: quranUrl,
       artworkUrl: "logo.png",
       source: "quran",
-      filterMode: "strict"
+      filterMode: "strict",
+      _score: 999
     });
   }
 
-  // Execute JioSaavn (for secular music only) and Lavalink in parallel
-  const [saavnResults, lavalinkResults] = await Promise.all([
-    isQueryIslamic ? Promise.resolve([]) : searchJioSaavn(query, Math.min(limit, 12), signal),
-    searchLavalinkTracks(query, Math.min(limit, 15), signal)
+  // Execute JioSaavn, Lavalink YouTube Music (ytmsearch) and YouTube (ytsearch) in parallel
+  const [saavnResults, ytmResults, ytResults] = await Promise.all([
+    isQueryIslamic ? Promise.resolve([]) : searchJioSaavn(cleanQ, Math.min(limit, 10), signal),
+    searchLavalinkTracks(cleanQ, Math.min(limit, 12), signal, "ytmsearch:"),
+    searchLavalinkTracks(cleanQ, Math.min(limit, 12), signal, "ytsearch:")
   ]);
 
   if (signal?.aborted) return [];
 
-  if (saavnResults.length > 0) {
-    combined.push(...saavnResults);
+  const candidatePool = [];
+
+  // Add JioSaavn results with scoring
+  for (const t of (saavnResults || [])) {
+    if (!t || !t.title) continue;
+    const score = calculateSearchRelevance(cleanQ, t.title, t.author || t.artist || "", "jiosaavn");
+    candidatePool.push({ ...t, _score: score });
   }
-  if (lavalinkResults.length > 0) {
-    // Deduplicate against existing results by checking title similarity
-    const existingTitles = new Set(combined.map(r => r.title.toLowerCase().replace(/[^a-z0-9]/g, "")));
-    for (const t of lavalinkResults) {
-      if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
-      const simplified = t.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (!existingTitles.has(simplified)) {
-        combined.push(t);
-      }
+
+  // Add YouTube Music results with scoring
+  for (const t of (ytmResults || [])) {
+    if (!t || !t.title) continue;
+    if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
+    const score = calculateSearchRelevance(cleanQ, t.title, t.author || "", "youtube") + 8; // bonus for official YTM release
+    candidatePool.push({ ...t, _score: score });
+  }
+
+  // Add standard YouTube search results with scoring
+  for (const t of (ytResults || [])) {
+    if (!t || !t.title) continue;
+    if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
+    const score = calculateSearchRelevance(cleanQ, t.title, t.author || "", "youtube");
+    candidatePool.push({ ...t, _score: score });
+  }
+
+  // Sort candidate pool by relevance score descending
+  candidatePool.sort((a, b) => (b._score || 0) - (a._score || 0));
+
+  // Smart De-duplication: Keep the higher scored version of duplicate songs
+  const seenSignatures = new Set();
+  for (const item of candidatePool) {
+    const cleanT = (item.title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
+    const cleanA = (item.author || item.artist || "").toLowerCase().split(/[,&x/]|feat\.|ft\./i)[0].replace(/[^a-z0-9]/g, "");
+    const sig = `${cleanT}::${cleanA}`;
+    if (!seenSignatures.has(sig)) {
+      seenSignatures.add(sig);
+      combined.push(item);
     }
   }
 
@@ -685,17 +807,17 @@ async function searchYouTubeMulti(query, limit = 20, signal = null) {
     return combined.slice(0, limit);
   }
 
-  if (signal?.aborted) return [];
+  if (signal?.aborted) return combined.slice(0, limit);
 
-  // Fallback to yt-dlp flat playlist search with android client
+  // Fallback to yt-dlp flat playlist search if fewer than 4 tracks found
   const fetchLimit = Math.max(limit + 5, 25);
   return new Promise((resolve) => {
-    if (signal?.aborted) return resolve([]);
+    if (signal?.aborted) return resolve(combined.slice(0, limit));
     executeYtDlp(
-      ["--flat-playlist", "-J", "--no-warnings", "--extractor-args", "youtube:player_client=visionos", `ytsearch${fetchLimit}:${query}`],
+      ["--flat-playlist", "-J", "--no-warnings", "--extractor-args", "youtube:player_client=visionos", `ytsearch${fetchLimit}:${cleanQ}`],
       { timeout: 12000, maxBuffer: 15 * 1024 * 1024, signal },
       (err, stdout) => {
-        if (signal?.aborted) return resolve([]);
+        if (signal?.aborted) return resolve(combined.slice(0, limit));
         if (!err && stdout) {
           try {
             const data = JSON.parse(stdout);
@@ -711,8 +833,14 @@ async function searchYouTubeMulti(query, limit = 20, signal = null) {
                 url: (e.url && e.url.startsWith("http")) ? e.url : `https://www.youtube.com/watch?v=${e.id}`,
                 source: "youtube"
               }));
-            if (allValid.length > 0) {
-              combined.push(...allValid);
+            for (const item of allValid) {
+              const cleanT = (item.title || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
+              const cleanA = (item.author || "").toLowerCase().split(/[,&x/]|feat\./i)[0].replace(/[^a-z0-9]/g, "");
+              const sig = `${cleanT}::${cleanA}`;
+              if (!seenSignatures.has(sig)) {
+                seenSignatures.add(sig);
+                combined.push(item);
+              }
             }
           } catch (e) {}
         }
@@ -1509,19 +1637,54 @@ async function resolveMediaTrack(queryOrUrl, forcedFilterMode = null, signal = n
         for (let i = chosenIdx; i < Math.min(spData.tracks.length, chosenIdx + 5); i++) {
           const topTrack = spData.tracks[i];
           const searchQ = topTrack.query || `${topTrack.title} ${topTrack.artist}`.trim();
-          const saavnMatch = await searchJioSaavn(searchQ, 3, signal);
-          const relevantSpotifyMatch = (saavnMatch || []).find(r => r && r.streamUrl && isJioSaavnResultRelevant(searchQ, r.title, topTrack.title, topTrack.artist));
-          if (relevantSpotifyMatch && relevantSpotifyMatch.streamUrl) {
-            return {
-              title: topTrack.title || relevantSpotifyMatch.title,
-              author: topTrack.artist || relevantSpotifyMatch.author,
-              duration: topTrack.duration || relevantSpotifyMatch.duration,
-              streamUrl: relevantSpotifyMatch.streamUrl,
-              rawStreamUrl: relevantSpotifyMatch.streamUrl,
-              artworkUrl: topTrack.artworkUrl || relevantSpotifyMatch.artworkUrl || "logo.png",
-              filterMode
-            };
-          }
+          
+          // 1. Try JioSaavn for 320kbps CD-quality audio
+          try {
+            const saavnMatch = await searchJioSaavn(searchQ, 3, signal);
+            const relevantSpotifyMatch = (saavnMatch || []).find(r => r && r.streamUrl && isJioSaavnResultRelevant(searchQ, r.title, topTrack.title, topTrack.artist));
+            if (relevantSpotifyMatch && relevantSpotifyMatch.streamUrl) {
+              return {
+                title: topTrack.title || relevantSpotifyMatch.title,
+                author: topTrack.artist || relevantSpotifyMatch.author,
+                duration: topTrack.duration || relevantSpotifyMatch.duration,
+                streamUrl: relevantSpotifyMatch.streamUrl,
+                rawStreamUrl: relevantSpotifyMatch.streamUrl,
+                artworkUrl: topTrack.artworkUrl || relevantSpotifyMatch.artworkUrl || "logo.png",
+                filterMode
+              };
+            }
+          } catch (_) {}
+
+          // 2. High-precision YouTube Music studio match via Lavalink
+          try {
+            const ytmCand = await searchLavalinkTracks(searchQ, 5, signal, "ytmsearch:");
+            if (ytmCand && ytmCand.length > 0) {
+              // Pick candidate with best duration match (within 15s) or top match
+              const expDur = topTrack.duration || 180000;
+              let bestYtm = ytmCand[0];
+              for (const c of ytmCand) {
+                if (c.duration && Math.abs(c.duration - expDur) < 15000) {
+                  bestYtm = c;
+                  break;
+                }
+              }
+              if (bestYtm && bestYtm.id) {
+                const streamInfo = await extractYouTubeStream(`https://www.youtube.com/watch?v=${bestYtm.id}`, signal);
+                if (streamInfo && streamInfo.streamUrl) {
+                  return {
+                    title: topTrack.title || bestYtm.title,
+                    author: topTrack.artist || bestYtm.author,
+                    duration: topTrack.duration || bestYtm.duration,
+                    streamUrl: streamInfo.streamUrl,
+                    rawStreamUrl: streamInfo.streamUrl,
+                    artworkUrl: topTrack.artworkUrl || bestYtm.artworkUrl || `https://i.ytimg.com/vi/${bestYtm.id}/hqdefault.jpg`,
+                    filterMode,
+                    source: "youtube"
+                  };
+                }
+              }
+            }
+          } catch (_) {}
         }
         const targetTrack = spData.tracks[chosenIdx] || spData.tracks[0];
         query = targetTrack.query || `${targetTrack.title} ${targetTrack.artist}`.trim();
@@ -1563,8 +1726,8 @@ async function resolveMediaTrack(queryOrUrl, forcedFilterMode = null, signal = n
     if (signal?.aborted) return null;
     if (streamInfo && streamInfo.streamUrl) {
       return {
-        title: streamInfo.title || "Audio Track",
-        author: streamInfo.author || "Trending Music",
+        title: streamInfo.title || expectedTitle || "Audio Track",
+        author: streamInfo.author || expectedArtist || "Trending Music",
         duration: streamInfo.duration || 0,
         streamUrl: streamInfo.streamUrl,
         rawStreamUrl: streamInfo.streamUrl,
@@ -2005,6 +2168,59 @@ const MIME_TYPES = {
   ".webm": "audio/webm"
 };
 
+function isAllowedAudioUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+    const hostname = parsed.hostname.toLowerCase();
+
+    // SEC-03: Block SSRF vectors: loopback, cloud metadata (169.254), and private internal networks
+    if (
+      hostname === "localhost" ||
+      hostname === "0.0.0.0" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") ||
+      hostname.endsWith(".internal") ||
+      hostname.startsWith("127.") ||
+      hostname.startsWith("169.254.") ||
+      hostname.startsWith("10.") ||
+      hostname.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) ||
+      hostname === "[::1]" ||
+      hostname.startsWith("[fe80:") ||
+      hostname.startsWith("[fc00:")
+    ) {
+      return false;
+    }
+
+    // Allow trusted public media domains
+    const trustedDomains = [
+      "googlevideo.com",
+      "youtube.com",
+      "youtu.be",
+      "googleusercontent.com",
+      "saavncdn.com",
+      "jiosaavn.com",
+      "jio.com",
+      "quranicaudio.com",
+      "sndcdn.com",
+      "soundcloud.com",
+      "scdn.co",
+      "spotifycdn.com"
+    ];
+
+    const isTrusted = trustedDomains.some(d => hostname === d || hostname.endsWith(`.${d}`));
+    if (isTrusted) return true;
+
+    // For other public domains, require standard audio media extensions
+    const pathLower = parsed.pathname.toLowerCase();
+    return /\.(mp3|m4a|mp4|aac|ogg|opus|webm|wav|flac)($|\?)/i.test(pathLower);
+  } catch (e) {
+    return false;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   // CORS & Streaming Headers
   const reqOrigin = req.headers.origin;
@@ -2089,6 +2305,12 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(502, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
         return res.end(JSON.stringify({ error: "Could not extract playable stream for this YouTube video. It may be restricted or unavailable." }));
       }
+    }
+
+    // SEC-03: Validate URL against SSRF policy before connecting
+    if (!isAllowedAudioUrl(uri)) {
+      res.writeHead(403, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+      return res.end(JSON.stringify({ error: "Access to the requested media host is restricted for security." }));
     }
 
     try {
@@ -2207,6 +2429,10 @@ const server = http.createServer(async (req, res) => {
   // API: Diagnostics (Inspect yt-dlp on cloud instance)
   // --------------------------------------------------------------------------
   if (pathname === "/api/debug-ytdlp") {
+    if (process.env.NODE_ENV === "production") {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "Diagnostics endpoint disabled in production mode." }));
+    }
     const targetUrl = parsedUrl.searchParams.get("url") || "https://www.youtube.com/watch?v=FBeoVl1B3EI";
     const binaryName = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
     const localBinary = path.join(__dirname, binaryName);
@@ -3225,7 +3451,7 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ success: false, error: "Please provide a Discord User ID or Username" }));
         }
 
-        const GUILD_ID = "1553640111047180448";
+        const GUILD_ID = process.env.GUILD_ID || "1553640111047180448";
         const result = await userStore.verifyDiscordServerMember(null, GUILD_ID, query);
         if (result.isMember) {
           res.writeHead(200, {
@@ -3257,25 +3483,40 @@ const server = http.createServer(async (req, res) => {
 
   // Get Discord Server Members List for Quick Login
   if (pathname === "/api/auth/server-members" && req.method === "GET") {
-    const GUILD_ID = "1553640111047180448";
+    const GUILD_ID = process.env.GUILD_ID || "1553640111047180448";
     const members = await userStore.getServerMembers(GUILD_ID);
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
     return res.end(JSON.stringify({ success: true, count: members.length, members }));
   }
 
-  // Discord OAuth2 Redirect
+  // Discord OAuth2 Redirect (with CSRF State protection)
   if (pathname === "/auth/discord") {
     const origin = `${req.headers["x-forwarded-proto"] || "https"}://${req.headers.host || "localhost:" + PORT}`;
     const redirectUri = `${origin}/auth/discord/callback`;
     const clientId = process.env.CLIENT_ID || "1559615126406168646";
-    const discordAuthUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify%20guilds`;
-    res.writeHead(302, { "Location": discordAuthUrl });
+    const oauthState = crypto.randomBytes(16).toString("hex");
+    const discordAuthUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify%20guilds&state=${encodeURIComponent(oauthState)}`;
+    res.writeHead(302, {
+      "Location": discordAuthUrl,
+      "Set-Cookie": `ahm_oauth_state=${oauthState}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`
+    });
     return res.end();
   }
 
-  // Discord OAuth2 Callback
+  // Discord OAuth2 Callback (validating state)
   if (pathname === "/auth/discord/callback") {
     const code = parsedUrl.searchParams.get("code");
+    const state = parsedUrl.searchParams.get("state");
+    const cookieHeader = req.headers["cookie"] || "";
+    const stateMatch = cookieHeader.match(/ahm_oauth_state=([^;]+)/);
+    const expectedState = stateMatch ? stateMatch[1] : null;
+
+    if (!state || !expectedState || state !== expectedState) {
+      console.warn("[OAuth] CSRF state mismatch or expired state in Discord OAuth callback.");
+      res.writeHead(302, { "Location": "/discord?error=invalid_oauth_state" });
+      return res.end();
+    }
+
     const clientSecret = process.env.CLIENT_SECRET;
     const clientId = process.env.CLIENT_ID || "1559615126406168646";
     const origin = `${req.headers["x-forwarded-proto"] || "https"}://${req.headers.host || "localhost:" + PORT}`;
@@ -3300,7 +3541,7 @@ const server = http.createServer(async (req, res) => {
             headers: { Authorization: `Bearer ${tokenData.access_token}` }
           });
           const discordUser = await userRes.json();
-          const GUILD_ID = "1553640111047180448";
+          const GUILD_ID = process.env.GUILD_ID || "1553640111047180448";
           const verifyResult = await userStore.verifyDiscordServerMember(null, GUILD_ID, discordUser.id);
 
           if (verifyResult.isMember) {
@@ -3508,6 +3749,21 @@ const server = http.createServer(async (req, res) => {
     }));
   }
 
+  // Lightweight Keep-Alive / Health Endpoint (For Render Cron & Uptime Monitors)
+  if (pathname === "/api/health" || pathname === "/health" || pathname === "/ping" || pathname === "/api/ping") {
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store, no-cache, max-age=0"
+    });
+    return res.end(JSON.stringify({
+      status: "ok",
+      service: "track-finder-web",
+      uptime: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString()
+    }));
+  }
+
   if (pathname === "/api/apk-link") {
     const apkUrl = (process.env.APK_DOWNLOAD_URL || "").trim();
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -3599,35 +3855,48 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Launch Standalone Server
-server.listen(PORT, "0.0.0.0", () => {
-  console.log("================================================================");
-  console.log(" 🌐 SPY SEC MUSIC - DEDICATED SEPARATED RESPONSE SERVERS");
-  console.log(` 🌐 Web App Response Server:    http://localhost:${PORT}/api/web/state`);
-  console.log(` 📱 Mobile App Response Server: http://localhost:${PORT}/api/mobile/state`);
-  console.log(` 🤖 Discord Bot Relay Server:   http://localhost:${PORT}/api/bot/state (Worker :3051)`);
-  console.log(" ⚡ Dedicated Per-Platform State, Queues & Request Regulation");
-  console.log(" ⚡ Zero Cross-Device Interference / Independent Playback");
-  console.log("================================================================");
+if (require.main === module) {
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log("================================================================");
+    console.log(" 🌐 SPY SEC MUSIC - DEDICATED SEPARATED RESPONSE SERVERS");
+    console.log(` 🌐 Web App Response Server:    http://localhost:${PORT}/api/web/state`);
+    console.log(` 📱 Mobile App Response Server: http://localhost:${PORT}/api/mobile/state`);
+    console.log(` 🤖 Discord Bot Relay Server:   http://localhost:${PORT}/api/bot/state (Worker :3051)`);
+    console.log(" ⚡ Dedicated Per-Platform State, Queues & Request Regulation");
+    console.log(" ⚡ Zero Cross-Device Interference / Independent Playback");
+    console.log("================================================================");
 
-  // Automatic Cloud Discord Bot Runner:
-  // If DISCORD_TOKEN is present in Render/cloud environment, automatically spawn the Discord Music Bot!
-  if (process.env.DISCORD_TOKEN) {
-    try {
-      const { fork } = require("child_process");
-      const botPath = path.resolve(__dirname, "..", "discord-bot", "bot.js");
-      if (fs.existsSync(botPath)) {
-        console.log("🤖 [Discord Bot Auto-Launch] DISCORD_TOKEN detected! Launching Discord Music Bot in background...");
-        const botEnv = { ...process.env, PORT: "3051", BOT_PORT: "3051" };
-        const botWorker = fork(botPath, [], {
-          cwd: path.resolve(__dirname, "..", "discord-bot"),
-          env: botEnv
-        });
-        botWorker.on("error", (err) => console.error("Discord Bot Worker error:", err.message));
-        botWorker.on("exit", (code) => console.warn(`Discord Bot Worker exited with code ${code}`));
+    // Automatic Cloud Discord Bot Runner:
+    // If DISCORD_TOKEN is present in Render/cloud environment, automatically spawn the Discord Music Bot!
+    if (process.env.DISCORD_TOKEN) {
+      try {
+        const { fork } = require("child_process");
+        const botPath = path.resolve(__dirname, "..", "discord-bot", "bot.js");
+        if (fs.existsSync(botPath)) {
+          console.log("🤖 [Discord Bot Auto-Launch] DISCORD_TOKEN detected! Launching Discord Music Bot in background...");
+          const botEnv = { ...process.env, PORT: "3051", BOT_PORT: "3051" };
+          const botWorker = fork(botPath, [], {
+            cwd: path.resolve(__dirname, "..", "discord-bot"),
+            env: botEnv
+          });
+          botWorker.on("error", (err) => console.error("Discord Bot Worker error:", err.message));
+          botWorker.on("exit", (code) => console.warn(`Discord Bot Worker exited with code ${code}`));
+        }
+      } catch (launchErr) {
+        console.error("Failed to auto-launch Discord Bot:", launchErr.message);
       }
-    } catch (launchErr) {
-      console.error("Failed to auto-launch Discord Bot:", launchErr.message);
     }
-  }
-});
+  });
+}
+
+module.exports = {
+  server,
+  searchYouTubeMulti,
+  searchLavalinkTracks,
+  searchJioSaavn,
+  resolveMediaTrack,
+  extractYouTubeStream,
+  isAllowedAudioUrl,
+  calculateSearchRelevance
+};
 

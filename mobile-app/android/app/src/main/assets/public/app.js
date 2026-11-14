@@ -731,9 +731,12 @@ function extractYouTubeVideoId(track) {
     }
   }
   if (typeof track.id === "string") {
-    const idMatch = track.id.match(/^yt-([a-zA-Z0-9_-]{11})$/i) || track.id.match(/^([a-zA-Z0-9_-]{11})$/i);
-    if (idMatch && idMatch[1] && !idMatch[1].startsWith("saavn_") && !idMatch[1].startsWith("quran_")) {
-      return idMatch[1];
+    if (track.id.startsWith("yt-")) {
+      const m = track.id.match(/^yt-([a-zA-Z0-9_-]{11})$/i);
+      if (m && m[1]) return m[1];
+    } else if (track.source === "youtube") {
+      const m = track.id.match(/^([a-zA-Z0-9_-]{11})$/i);
+      if (m && m[1]) return m[1];
     }
   }
   return null;
@@ -1203,27 +1206,6 @@ const BrowserPlayer = {
     }
     if (typeof updateRadioUI === "function") updateRadioUI();
 
-    const ytVideoId = extractYouTubeVideoId(track);
-    if (ytVideoId) {
-      console.log(`[Audio Engine] Direct Client YouTube Player activated for video: ${ytVideoId}`);
-      this.isUsingYt = true;
-      if (this.audio) {
-        try {
-          this.audio.pause();
-          this.audio.src = "";
-        } catch (_) {}
-      }
-      this._isChangingTrack = false;
-      this._consecutiveSkipCount = 0;
-      this.currentTrack = track;
-      YouTubeAudioEngine.loadAndPlay(ytVideoId);
-      updateUIWithTrack(track, true);
-      this.updateMediaSession(track, true);
-      this.reportState();
-      showToast(`▶ Playing: ${track.title}`);
-      return;
-    }
-
     this.isUsingYt = false;
     YouTubeAudioEngine.stop();
 
@@ -1396,25 +1378,6 @@ const BrowserPlayer = {
           updateUIWithTrack(track, false);
           this.updateMediaSession(track, false, true);
 
-          const resolvedYtId = extractYouTubeVideoId(track);
-          if (resolvedYtId) {
-            console.log(`[Audio Engine] Direct Client YouTube Player activated after resolve for: ${resolvedYtId}`);
-            this.isUsingYt = true;
-            if (this.audio) {
-              try {
-                this.audio.pause();
-                this.audio.src = "";
-              } catch (_) {}
-            }
-            this._isChangingTrack = false;
-            this._consecutiveSkipCount = 0;
-            YouTubeAudioEngine.loadAndPlay(resolvedYtId);
-            updateUIWithTrack(track, true);
-            this.updateMediaSession(track, true);
-            this.reportState();
-            showToast(`▶ Playing: ${track.title}`);
-            return;
-          }
         }
       } catch (err) {
         console.error("Auto stream resolve error:", err);
@@ -2629,6 +2592,18 @@ const BrowserPlayer = {
         .catch(() => {
           this.handlePlaybackFailure(track);
         });
+      return;
+    }
+
+    // Safety Fallback: If audio stream playback failed, attempt embedded YouTube player if video ID is available
+    const ytVideoId = extractYouTubeVideoId(track);
+    if (ytVideoId && !track._ytIframeAttempted) {
+      track._ytIframeAttempted = true;
+      console.log(`[Audio Engine] Direct stream failed, activating embedded YouTube rescue for: ${ytVideoId}`);
+      this.isUsingYt = true;
+      this._isChangingTrack = false;
+      this.setBuffering(true);
+      YouTubeAudioEngine.loadAndPlay(ytVideoId);
       return;
     }
 
@@ -8416,6 +8391,7 @@ function initEventListeners() {
 
   inPageSearch?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      clearTimeout(searchDebounceTimer);
       const val = (inPageSearch.value || "").trim();
       if (!val) return;
       if (isSpotifyUrl(val)) {
@@ -8450,6 +8426,7 @@ function initEventListeners() {
 
   searchInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      clearTimeout(searchDebounceTimer);
       const val = (searchInput.value || "").trim();
       if (!val) return;
       if (isSpotifyUrl(val)) {

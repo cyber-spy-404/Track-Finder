@@ -190,71 +190,17 @@
     ],
     "queue": [
       {
-        "id": null,
-        "title": "Tum Hi Ho",
+        "id": "test_1",
+        "title": "Kesariya",
         "author": "Arijit Singh",
         "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Agar Tum Saath Ho",
-        "author": "Arijit Singh & Alka Yagnik",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Ilahi",
-        "author": "Arijit Singh (YJHD)",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Hawayein",
-        "author": "Arijit Singh & Pritam",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Kalank Title Track",
-        "author": "Arijit Singh",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Kabira",
-        "author": "Arijit Singh & Harshdeep Kaur",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
-        "streamUrl": null,
-        "filterMode": "filterless"
-      },
-      {
-        "id": null,
-        "title": "Mast Magan",
-        "author": "Arijit Singh & Chinmayi",
-        "duration": 0,
-        "artworkUrl": "covers/arijit_singh.jpg",
+        "artworkUrl": "logo.png",
         "streamUrl": null,
         "filterMode": "filterless"
       }
     ],
     "createdAt": 1791998028589,
-    "lastActive": 1792218733984,
+    "lastActive": 1792568086803,
     "_id": "6ad3c313090b90edc7cc057c"
   },
   "discord_1553469907168002176": {
@@ -1272,10 +1218,10 @@
       "preferredGenres": [
         "sufi"
       ],
-      "lastUpdatedDate": "2026-10-19",
+      "lastUpdatedDate": "2026-11-07",
       "dailyMixes": [
         {
-          "id": "daily-mix-1-2026-10-19",
+          "id": "daily-mix-1-2026-11-07",
           "name": "Daily Mix 1 • Soulful Sufi & Mystics",
           "desc": "Curated today for Guest Listener • Featuring Nusrat Fateh Ali Khan and more",
           "badge": "Updated Today",
@@ -1285,11 +1231,27 @@
           "tracksCount": 8,
           "tracks": [
             {
+              "title": "Mast Nazron Se Allah Bachaye",
+              "artist": "Nusrat Fateh Ali Khan",
+              "duration": "07:22",
+              "artworkUrl": "covers/sufi_mystics.jpg",
+              "query": "Mast Nazron Se Allah Bachaye Nusrat"
+            },
+            {
+              "title": "Tajdar-e-Haram",
+              "artist": "Atif Aslam (Coke Studio)",
+              "duration": "10:28",
+              "artworkUrl": "covers/atif_aslam.jpg",
+              "query": "Tajdar e Haram Atif Aslam Coke Studio"
+            },
+            {
               "title": "Dam Mast Qalandar",
               "artist": "Nusrat Fateh Ali Khan",
               "duration": "08:15",
               "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
+              "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "source": "youtube"
             },
             {
               "title": "Afreen Afreen",
@@ -1325,61 +1287,19 @@
               "duration": "08:19",
               "artworkUrl": "covers/sufi_mystics.jpg",
               "query": "Bhar Do Jholi Meri Adnan Sami"
-            },
-            {
-              "title": "Mast Nazron Se Allah Bachaye",
-              "artist": "Nusrat Fateh Ali Khan",
-              "duration": "07:22",
-              "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Mast Nazron Se Allah Bachaye Nusrat"
-            },
-            {
-              "title": "Tajdar-e-Haram",
-              "artist": "Atif Aslam (Coke Studio)",
-              "duration": "10:28",
-              "artworkUrl": "covers/atif_aslam.jpg",
-              "query": "Tajdar e Haram Atif Aslam Coke Studio"
             }
           ]
         },
         {
-          "id": "daily-mix-2-2026-10-19",
+          "id": "daily-mix-2-2026-11-07",
           "name": "Daily Mix 2 • Bollywood Melodies",
           "desc": "Curated today for Guest Listener • Bollywood Melodies favorites",
           "badge": "Updated Today",
           "genre": "bollywood",
           "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-          "coverUrl": "covers/hot_hits_hindi.jpg",
+          "coverUrl": "covers/bollywood_butter.jpg",
           "tracksCount": 8,
           "tracks": [
-            {
-              "title": "Chaleya",
-              "artist": "Arijit Singh & Shilpa Rao",
-              "duration": "03:20",
-              "artworkUrl": "covers/hot_hits_hindi.jpg",
-              "query": "Chaleya Jawan Arijit Singh"
-            },
-            {
-              "title": "Shayad",
-              "artist": "Arijit Singh & Pritam",
-              "duration": "04:07",
-              "artworkUrl": "covers/bollywood_butter.jpg",
-              "query": "Shayad Love Aaj Kal Arijit Singh"
-            },
-            {
-              "title": "Raataan Lambiyan",
-              "artist": "Jubin Nautiyal & Asees Kaur",
-              "duration": "03:50",
-              "artworkUrl": "covers/bollywood_butter.jpg",
-              "query": "Raataan Lambiyan Shershaah"
-            },
-            {
-              "title": "Satranga",
-              "artist": "Arijit Singh (Animal)",
-              "duration": "04:31",
-              "artworkUrl": "covers/hot_hits_hindi.jpg",
-              "query": "Satranga Animal Arijit Singh"
-            },
             {
               "title": "Pee Loon",
               "artist": "Mohit Chauhan & Pritam",
@@ -1407,19 +1327,61 @@
               "duration": "04:28",
               "artworkUrl": "covers/bollywood_butter.jpg",
               "query": "Kesariya Arijit Singh Brahmastra"
+            },
+            {
+              "title": "Tum Hi Ho",
+              "artist": "Arijit Singh & Mithoon",
+              "duration": "04:22",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Tum Hi Ho Aashiqui 2"
+            },
+            {
+              "title": "Channa Mereya",
+              "artist": "Arijit Singh",
+              "duration": "04:49",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Channa Mereya Ae Dil Hai Mushkil"
+            },
+            {
+              "title": "Chaleya",
+              "artist": "Arijit Singh & Shilpa Rao",
+              "duration": "03:20",
+              "artworkUrl": "covers/hot_hits_hindi.jpg",
+              "query": "Chaleya Jawan Arijit Singh"
+            },
+            {
+              "title": "Shayad",
+              "artist": "Arijit Singh & Pritam",
+              "duration": "04:07",
+              "artworkUrl": "covers/bollywood_butter.jpg",
+              "query": "Shayad Love Aaj Kal Arijit Singh"
             }
           ]
         },
         {
-          "id": "daily-discovery-2026-10-19",
+          "id": "daily-discovery-2026-11-07",
           "name": "Daily Discovery • Fresh Picks",
-          "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+          "desc": "Fresh acoustic & discovery gems matching your mood for Nov 7",
           "badge": "Daily Discovery",
           "genre": "indie",
           "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
           "coverUrl": "covers/top50_india.jpg",
           "tracksCount": 8,
           "tracks": [
+            {
+              "title": "Mishri",
+              "artist": "Anuv Jain",
+              "duration": "03:18",
+              "artworkUrl": "covers/top50_india.jpg",
+              "query": "Mishri Anuv Jain"
+            },
+            {
+              "title": "Baarishein",
+              "artist": "Anuv Jain",
+              "duration": "03:27",
+              "artworkUrl": "covers/top50_india.jpg",
+              "query": "Baarishein Anuv Jain"
+            },
             {
               "title": "Husn",
               "artist": "Anuv Jain",
@@ -1461,25 +1423,11 @@
               "duration": "03:27",
               "artworkUrl": "covers/top50_india.jpg",
               "query": "Baarishein Anuv Jain"
-            },
-            {
-              "title": "Husn",
-              "artist": "Anuv Jain",
-              "duration": "03:38",
-              "artworkUrl": "covers/top50_india.jpg",
-              "query": "Husn Anuv Jain"
-            },
-            {
-              "title": "Alag Aasmaan",
-              "artist": "Anuv Jain",
-              "duration": "03:52",
-              "artworkUrl": "covers/top50_india.jpg",
-              "query": "Alag Aasmaan Anuv Jain"
             }
           ]
         },
         {
-          "id": "repeat-rewind-2026-10-19",
+          "id": "repeat-rewind-2026-11-07",
           "name": "Repeat Rewind • On Repeat",
           "desc": "Your most replayed classics and personal favorites kept on deck",
           "badge": "On Repeat",
@@ -1549,15 +1497,15 @@
       ],
       "historyCount": 0,
       "dailyMixesPackage": {
-        "todayDate": "2026-10-19",
-        "daySeed": 3054005521,
+        "todayDate": "2026-11-07",
+        "daySeed": 3054035279,
         "userDisplayName": "Guest Listener",
         "topGenre": "sufi",
         "topGenreName": "Soulful Sufi & Mystics",
         "topArtist": "Nusrat Fateh Ali Khan",
         "dailyMixes": [
           {
-            "id": "daily-mix-1-2026-10-19",
+            "id": "daily-mix-1-2026-11-07",
             "name": "Daily Mix 1 • Soulful Sufi & Mystics",
             "desc": "Curated today for Guest Listener • Featuring Nusrat Fateh Ali Khan and more",
             "badge": "Updated Today",
@@ -1567,11 +1515,27 @@
             "tracksCount": 8,
             "tracks": [
               {
+                "title": "Mast Nazron Se Allah Bachaye",
+                "artist": "Nusrat Fateh Ali Khan",
+                "duration": "07:22",
+                "artworkUrl": "covers/sufi_mystics.jpg",
+                "query": "Mast Nazron Se Allah Bachaye Nusrat"
+              },
+              {
+                "title": "Tajdar-e-Haram",
+                "artist": "Atif Aslam (Coke Studio)",
+                "duration": "10:28",
+                "artworkUrl": "covers/atif_aslam.jpg",
+                "query": "Tajdar e Haram Atif Aslam Coke Studio"
+              },
+              {
                 "title": "Dam Mast Qalandar",
                 "artist": "Nusrat Fateh Ali Khan",
                 "duration": "08:15",
                 "artworkUrl": "covers/sufi_mystics.jpg",
-                "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
+                "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                "source": "youtube"
               },
               {
                 "title": "Afreen Afreen",
@@ -1607,61 +1571,19 @@
                 "duration": "08:19",
                 "artworkUrl": "covers/sufi_mystics.jpg",
                 "query": "Bhar Do Jholi Meri Adnan Sami"
-              },
-              {
-                "title": "Mast Nazron Se Allah Bachaye",
-                "artist": "Nusrat Fateh Ali Khan",
-                "duration": "07:22",
-                "artworkUrl": "covers/sufi_mystics.jpg",
-                "query": "Mast Nazron Se Allah Bachaye Nusrat"
-              },
-              {
-                "title": "Tajdar-e-Haram",
-                "artist": "Atif Aslam (Coke Studio)",
-                "duration": "10:28",
-                "artworkUrl": "covers/atif_aslam.jpg",
-                "query": "Tajdar e Haram Atif Aslam Coke Studio"
               }
             ]
           },
           {
-            "id": "daily-mix-2-2026-10-19",
+            "id": "daily-mix-2-2026-11-07",
             "name": "Daily Mix 2 • Bollywood Melodies",
             "desc": "Curated today for Guest Listener • Bollywood Melodies favorites",
             "badge": "Updated Today",
             "genre": "bollywood",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-            "coverUrl": "covers/hot_hits_hindi.jpg",
+            "coverUrl": "covers/bollywood_butter.jpg",
             "tracksCount": 8,
             "tracks": [
-              {
-                "title": "Chaleya",
-                "artist": "Arijit Singh & Shilpa Rao",
-                "duration": "03:20",
-                "artworkUrl": "covers/hot_hits_hindi.jpg",
-                "query": "Chaleya Jawan Arijit Singh"
-              },
-              {
-                "title": "Shayad",
-                "artist": "Arijit Singh & Pritam",
-                "duration": "04:07",
-                "artworkUrl": "covers/bollywood_butter.jpg",
-                "query": "Shayad Love Aaj Kal Arijit Singh"
-              },
-              {
-                "title": "Raataan Lambiyan",
-                "artist": "Jubin Nautiyal & Asees Kaur",
-                "duration": "03:50",
-                "artworkUrl": "covers/bollywood_butter.jpg",
-                "query": "Raataan Lambiyan Shershaah"
-              },
-              {
-                "title": "Satranga",
-                "artist": "Arijit Singh (Animal)",
-                "duration": "04:31",
-                "artworkUrl": "covers/hot_hits_hindi.jpg",
-                "query": "Satranga Animal Arijit Singh"
-              },
               {
                 "title": "Pee Loon",
                 "artist": "Mohit Chauhan & Pritam",
@@ -1689,19 +1611,61 @@
                 "duration": "04:28",
                 "artworkUrl": "covers/bollywood_butter.jpg",
                 "query": "Kesariya Arijit Singh Brahmastra"
+              },
+              {
+                "title": "Tum Hi Ho",
+                "artist": "Arijit Singh & Mithoon",
+                "duration": "04:22",
+                "artworkUrl": "covers/arijit_singh.jpg",
+                "query": "Tum Hi Ho Aashiqui 2"
+              },
+              {
+                "title": "Channa Mereya",
+                "artist": "Arijit Singh",
+                "duration": "04:49",
+                "artworkUrl": "covers/arijit_singh.jpg",
+                "query": "Channa Mereya Ae Dil Hai Mushkil"
+              },
+              {
+                "title": "Chaleya",
+                "artist": "Arijit Singh & Shilpa Rao",
+                "duration": "03:20",
+                "artworkUrl": "covers/hot_hits_hindi.jpg",
+                "query": "Chaleya Jawan Arijit Singh"
+              },
+              {
+                "title": "Shayad",
+                "artist": "Arijit Singh & Pritam",
+                "duration": "04:07",
+                "artworkUrl": "covers/bollywood_butter.jpg",
+                "query": "Shayad Love Aaj Kal Arijit Singh"
               }
             ]
           },
           {
-            "id": "daily-discovery-2026-10-19",
+            "id": "daily-discovery-2026-11-07",
             "name": "Daily Discovery • Fresh Picks",
-            "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+            "desc": "Fresh acoustic & discovery gems matching your mood for Nov 7",
             "badge": "Daily Discovery",
             "genre": "indie",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
             "coverUrl": "covers/top50_india.jpg",
             "tracksCount": 8,
             "tracks": [
+              {
+                "title": "Mishri",
+                "artist": "Anuv Jain",
+                "duration": "03:18",
+                "artworkUrl": "covers/top50_india.jpg",
+                "query": "Mishri Anuv Jain"
+              },
+              {
+                "title": "Baarishein",
+                "artist": "Anuv Jain",
+                "duration": "03:27",
+                "artworkUrl": "covers/top50_india.jpg",
+                "query": "Baarishein Anuv Jain"
+              },
               {
                 "title": "Husn",
                 "artist": "Anuv Jain",
@@ -1743,25 +1707,11 @@
                 "duration": "03:27",
                 "artworkUrl": "covers/top50_india.jpg",
                 "query": "Baarishein Anuv Jain"
-              },
-              {
-                "title": "Husn",
-                "artist": "Anuv Jain",
-                "duration": "03:38",
-                "artworkUrl": "covers/top50_india.jpg",
-                "query": "Husn Anuv Jain"
-              },
-              {
-                "title": "Alag Aasmaan",
-                "artist": "Anuv Jain",
-                "duration": "03:52",
-                "artworkUrl": "covers/top50_india.jpg",
-                "query": "Alag Aasmaan Anuv Jain"
               }
             ]
           },
           {
-            "id": "repeat-rewind-2026-10-19",
+            "id": "repeat-rewind-2026-11-07",
             "name": "Repeat Rewind • On Repeat",
             "desc": "Your most replayed classics and personal favorites kept on deck",
             "badge": "On Repeat",
@@ -1831,12 +1781,12 @@
         ],
         "quickTiles": [
           {
-            "id": "daily-mix-1-2026-10-19",
+            "id": "daily-mix-1-2026-11-07",
             "name": "Soulful Sufi & Mystics",
             "coverUrl": "covers/sufi_mystics.jpg",
             "gradient": "linear-gradient(145deg, #1C2638 0%, #0E141E 100%)",
             "playlistObj": {
-              "id": "daily-mix-1-2026-10-19",
+              "id": "daily-mix-1-2026-11-07",
               "name": "Daily Mix 1 • Soulful Sufi & Mystics",
               "desc": "Curated today for Guest Listener • Featuring Nusrat Fateh Ali Khan and more",
               "badge": "Updated Today",
@@ -1846,11 +1796,27 @@
               "tracksCount": 8,
               "tracks": [
                 {
+                  "title": "Mast Nazron Se Allah Bachaye",
+                  "artist": "Nusrat Fateh Ali Khan",
+                  "duration": "07:22",
+                  "artworkUrl": "covers/sufi_mystics.jpg",
+                  "query": "Mast Nazron Se Allah Bachaye Nusrat"
+                },
+                {
+                  "title": "Tajdar-e-Haram",
+                  "artist": "Atif Aslam (Coke Studio)",
+                  "duration": "10:28",
+                  "artworkUrl": "covers/atif_aslam.jpg",
+                  "query": "Tajdar e Haram Atif Aslam Coke Studio"
+                },
+                {
                   "title": "Dam Mast Qalandar",
                   "artist": "Nusrat Fateh Ali Khan",
                   "duration": "08:15",
                   "artworkUrl": "covers/sufi_mystics.jpg",
-                  "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
+                  "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                  "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                  "source": "youtube"
                 },
                 {
                   "title": "Afreen Afreen",
@@ -1886,67 +1852,25 @@
                   "duration": "08:19",
                   "artworkUrl": "covers/sufi_mystics.jpg",
                   "query": "Bhar Do Jholi Meri Adnan Sami"
-                },
-                {
-                  "title": "Mast Nazron Se Allah Bachaye",
-                  "artist": "Nusrat Fateh Ali Khan",
-                  "duration": "07:22",
-                  "artworkUrl": "covers/sufi_mystics.jpg",
-                  "query": "Mast Nazron Se Allah Bachaye Nusrat"
-                },
-                {
-                  "title": "Tajdar-e-Haram",
-                  "artist": "Atif Aslam (Coke Studio)",
-                  "duration": "10:28",
-                  "artworkUrl": "covers/atif_aslam.jpg",
-                  "query": "Tajdar e Haram Atif Aslam Coke Studio"
                 }
               ]
             }
           },
           {
-            "id": "daily-mix-2-2026-10-19",
+            "id": "daily-mix-2-2026-11-07",
             "name": "Bollywood Melodies",
-            "coverUrl": "covers/hot_hits_hindi.jpg",
+            "coverUrl": "covers/bollywood_butter.jpg",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
             "playlistObj": {
-              "id": "daily-mix-2-2026-10-19",
+              "id": "daily-mix-2-2026-11-07",
               "name": "Daily Mix 2 • Bollywood Melodies",
               "desc": "Curated today for Guest Listener • Bollywood Melodies favorites",
               "badge": "Updated Today",
               "genre": "bollywood",
               "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-              "coverUrl": "covers/hot_hits_hindi.jpg",
+              "coverUrl": "covers/bollywood_butter.jpg",
               "tracksCount": 8,
               "tracks": [
-                {
-                  "title": "Chaleya",
-                  "artist": "Arijit Singh & Shilpa Rao",
-                  "duration": "03:20",
-                  "artworkUrl": "covers/hot_hits_hindi.jpg",
-                  "query": "Chaleya Jawan Arijit Singh"
-                },
-                {
-                  "title": "Shayad",
-                  "artist": "Arijit Singh & Pritam",
-                  "duration": "04:07",
-                  "artworkUrl": "covers/bollywood_butter.jpg",
-                  "query": "Shayad Love Aaj Kal Arijit Singh"
-                },
-                {
-                  "title": "Raataan Lambiyan",
-                  "artist": "Jubin Nautiyal & Asees Kaur",
-                  "duration": "03:50",
-                  "artworkUrl": "covers/bollywood_butter.jpg",
-                  "query": "Raataan Lambiyan Shershaah"
-                },
-                {
-                  "title": "Satranga",
-                  "artist": "Arijit Singh (Animal)",
-                  "duration": "04:31",
-                  "artworkUrl": "covers/hot_hits_hindi.jpg",
-                  "query": "Satranga Animal Arijit Singh"
-                },
                 {
                   "title": "Pee Loon",
                   "artist": "Mohit Chauhan & Pritam",
@@ -1974,6 +1898,34 @@
                   "duration": "04:28",
                   "artworkUrl": "covers/bollywood_butter.jpg",
                   "query": "Kesariya Arijit Singh Brahmastra"
+                },
+                {
+                  "title": "Tum Hi Ho",
+                  "artist": "Arijit Singh & Mithoon",
+                  "duration": "04:22",
+                  "artworkUrl": "covers/arijit_singh.jpg",
+                  "query": "Tum Hi Ho Aashiqui 2"
+                },
+                {
+                  "title": "Channa Mereya",
+                  "artist": "Arijit Singh",
+                  "duration": "04:49",
+                  "artworkUrl": "covers/arijit_singh.jpg",
+                  "query": "Channa Mereya Ae Dil Hai Mushkil"
+                },
+                {
+                  "title": "Chaleya",
+                  "artist": "Arijit Singh & Shilpa Rao",
+                  "duration": "03:20",
+                  "artworkUrl": "covers/hot_hits_hindi.jpg",
+                  "query": "Chaleya Jawan Arijit Singh"
+                },
+                {
+                  "title": "Shayad",
+                  "artist": "Arijit Singh & Pritam",
+                  "duration": "04:07",
+                  "artworkUrl": "covers/bollywood_butter.jpg",
+                  "query": "Shayad Love Aaj Kal Arijit Singh"
                 }
               ]
             }
@@ -1993,20 +1945,34 @@
             "gradient": "linear-gradient(145deg, #1C2638 0%, #0E141E 100%)"
           },
           {
-            "id": "daily-discovery-2026-10-19",
+            "id": "daily-discovery-2026-11-07",
             "name": "Daily Discovery",
             "coverUrl": "covers/top50_india.jpg",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
             "playlistObj": {
-              "id": "daily-discovery-2026-10-19",
+              "id": "daily-discovery-2026-11-07",
               "name": "Daily Discovery • Fresh Picks",
-              "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+              "desc": "Fresh acoustic & discovery gems matching your mood for Nov 7",
               "badge": "Daily Discovery",
               "genre": "indie",
               "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
               "coverUrl": "covers/top50_india.jpg",
               "tracksCount": 8,
               "tracks": [
+                {
+                  "title": "Mishri",
+                  "artist": "Anuv Jain",
+                  "duration": "03:18",
+                  "artworkUrl": "covers/top50_india.jpg",
+                  "query": "Mishri Anuv Jain"
+                },
+                {
+                  "title": "Baarishein",
+                  "artist": "Anuv Jain",
+                  "duration": "03:27",
+                  "artworkUrl": "covers/top50_india.jpg",
+                  "query": "Baarishein Anuv Jain"
+                },
                 {
                   "title": "Husn",
                   "artist": "Anuv Jain",
@@ -2048,20 +2014,6 @@
                   "duration": "03:27",
                   "artworkUrl": "covers/top50_india.jpg",
                   "query": "Baarishein Anuv Jain"
-                },
-                {
-                  "title": "Husn",
-                  "artist": "Anuv Jain",
-                  "duration": "03:38",
-                  "artworkUrl": "covers/top50_india.jpg",
-                  "query": "Husn Anuv Jain"
-                },
-                {
-                  "title": "Alag Aasmaan",
-                  "artist": "Anuv Jain",
-                  "duration": "03:52",
-                  "artworkUrl": "covers/top50_india.jpg",
-                  "query": "Alag Aasmaan Anuv Jain"
                 }
               ]
             }
@@ -2086,7 +2038,7 @@
             "coverUrl": "covers/top50_india.jpg",
             "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
             "playlistObj": {
-              "id": "repeat-rewind-2026-10-19",
+              "id": "repeat-rewind-2026-11-07",
               "name": "Repeat Rewind • On Repeat",
               "desc": "Your most replayed classics and personal favorites kept on deck",
               "badge": "On Repeat",
@@ -2160,6 +2112,36 @@
           "subtitle": "Recommendations based on your repeated listening to Nusrat Fateh Ali Khan & Soulful Sufi & Mystics",
           "tracks": [
             {
+              "title": "Bhar Do Jholi Meri",
+              "artist": "Adnan Sami",
+              "duration": "08:19",
+              "artworkUrl": "covers/sufi_mystics.jpg",
+              "query": "Bhar Do Jholi Meri Adnan Sami"
+            },
+            {
+              "title": "Mast Nazron Se Allah Bachaye",
+              "artist": "Nusrat Fateh Ali Khan",
+              "duration": "07:22",
+              "artworkUrl": "covers/sufi_mystics.jpg",
+              "query": "Mast Nazron Se Allah Bachaye Nusrat"
+            },
+            {
+              "title": "Tajdar-e-Haram",
+              "artist": "Atif Aslam (Coke Studio)",
+              "duration": "10:28",
+              "artworkUrl": "covers/atif_aslam.jpg",
+              "query": "Tajdar e Haram Atif Aslam Coke Studio"
+            },
+            {
+              "title": "Dam Mast Qalandar",
+              "artist": "Nusrat Fateh Ali Khan",
+              "duration": "08:15",
+              "artworkUrl": "covers/sufi_mystics.jpg",
+              "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "source": "youtube"
+            },
+            {
               "title": "Afreen Afreen",
               "artist": "Rahat Fateh Ali Khan & Momina",
               "duration": "06:45",
@@ -2186,34 +2168,6 @@
               "duration": "06:12",
               "artworkUrl": "covers/sufi_mystics.jpg",
               "query": "Chhaap Tilak Sab Cheen Li Rahat Fateh Ali Khan"
-            },
-            {
-              "title": "Bhar Do Jholi Meri",
-              "artist": "Adnan Sami",
-              "duration": "08:19",
-              "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Bhar Do Jholi Meri Adnan Sami"
-            },
-            {
-              "title": "Mast Nazron Se Allah Bachaye",
-              "artist": "Nusrat Fateh Ali Khan",
-              "duration": "07:22",
-              "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Mast Nazron Se Allah Bachaye Nusrat"
-            },
-            {
-              "title": "Tajdar-e-Haram",
-              "artist": "Atif Aslam (Coke Studio)",
-              "duration": "10:28",
-              "artworkUrl": "covers/atif_aslam.jpg",
-              "query": "Tajdar e Haram Atif Aslam Coke Studio"
-            },
-            {
-              "title": "Dam Mast Qalandar",
-              "artist": "Nusrat Fateh Ali Khan",
-              "duration": "08:15",
-              "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
             }
           ]
         }
@@ -4465,6 +4419,522 @@
     "tasteProfile": {
       "listenedTracks": [
         {
+          "title": "Tum Hi Ho",
+          "artist": "Mithoon",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 262000,
+          "artworkUrl": "https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794083036723
+        },
+        {
+          "title": "First Crime (Studio)",
+          "artist": "Harsimran",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 227000,
+          "artworkUrl": "https://c.saavncdn.com/496/First-Crime-Punjabi-2019-20260605082548-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794083005456
+        },
+        {
+          "title": "Oka Romantic Crime Kadha Theme",
+          "artist": "Praveen Immadi",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 204000,
+          "artworkUrl": "https://c.saavncdn.com/403/Oka-Romantic-Crime-Katha-2012-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794082973528
+        },
+        {
+          "title": "Kesariya",
+          "artist": "Pritam",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 268000,
+          "artworkUrl": "https://c.saavncdn.com/871/Brahmastra-Original-Motion-Picture-Soundtrack-Hindi-2022-20221006155213-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794036639952
+        },
+        {
+          "title": "Hawayein",
+          "artist": "Pritam",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 289000,
+          "artworkUrl": "https://c.saavncdn.com/584/Jab-Harry-Met-Sejal-Hindi-2017-20170803161007-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794036620117
+        },
+        {
+          "title": "Agar Tum Saath Ho",
+          "artist": "Alka Yagnik",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 341000,
+          "artworkUrl": "https://c.saavncdn.com/994/Tamasha-Hindi-2015-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794036614901
+        },
+        {
+          "title": "Pee Loon",
+          "artist": "Pritam",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 285000,
+          "artworkUrl": "https://c.saavncdn.com/512/Once-Upon-A-Time-In-Mumbaai-Hindi-2010-20241223141749-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794036597261
+        },
+        {
+          "title": "Sajni Remix(Remix By Dj Basque)",
+          "artist": "Arijit Singh",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 178000,
+          "artworkUrl": "https://c.saavncdn.com/662/Sajni-Remix-Hindi-2024-20240611181010-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794036521427
+        },
+        {
+          "title": "Ve Kamleya (From \"Rocky Aur Rani Kii Prem Kahaani\")",
+          "artist": "Amitabh Bhattacharya",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 246000,
+          "artworkUrl": "https://c.saavncdn.com/001/Rocky-Aur-Rani-Kii-Prem-Kahaani-Hindi-2023-20250130073112-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018994777
+        },
+        {
+          "title": "Tera Hone Laga Hoon",
+          "artist": "Kunal More",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 112000,
+          "artworkUrl": "https://c.saavncdn.com/582/Tera-Hone-Laga-Hoon-English-2020-20201104204818-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018881504
+        },
+        {
+          "title": "Tum Hi Ho",
+          "artist": "Mithoon",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 262000,
+          "artworkUrl": "https://c.saavncdn.com/430/Aashiqui-2-Hindi-2013-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018736760
+        },
+        {
+          "title": "Mast Magan",
+          "artist": "Shankar-Ehsaan-Loy",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 280000,
+          "artworkUrl": "https://c.saavncdn.com/930/2-States-2014-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018565725
+        },
+        {
+          "title": "Apna Bana Le",
+          "artist": "Amitabh Bhattacharya",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 261000,
+          "artworkUrl": "https://c.saavncdn.com/228/Sachin-Jigar-Bollywood-Hits-Hindi-2026-20260630213800-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018290671
+        },
+        {
+          "title": "Satranga",
+          "artist": "Arijit Singh",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 271000,
+          "artworkUrl": "https://c.saavncdn.com/092/ANIMAL-Hindi-2023-20260724191152-500x500.jpg",
+          "type": "play",
+          "timestamp": 1794018282780
+        },
+        {
+          "title": "Raataan Lambiyan",
+          "artist": "Tanishk Bagchi",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 230000,
+          "artworkUrl": "https://c.saavncdn.com/238/Shershaah-Original-Motion-Picture-Soundtrack--Hindi-2021-20210815181610-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792931509537
+        },
+        {
+          "title": "Lo Maan Liya",
+          "artist": "Arijit Singh",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://c.saavncdn.com/311/Raaz-Reboot-2-Hindi-2016-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792555805004
+        },
+        {
+          "title": "Tu Hain Toh Main Hoon (From \"Sky Force\")",
+          "artist": "Irshad Kamil",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 247000,
+          "artworkUrl": "https://c.saavncdn.com/666/Tu-Hain-Toh-Main-Hoon-From-Sky-Force-Hindi-2025-20250210133226-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792554838363
+        },
+        {
+          "title": "Tum Se Hi",
+          "artist": "Pritam",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 321000,
+          "artworkUrl": "https://c.saavncdn.com/223/Jab-We-Met-Hindi-2007-20231016162009-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792551351028
+        },
+        {
+          "title": "Zaalima - Arijit Singh | Shah Rukh Khan | Raees | Harshdeep Kaur | Valentine’s Special Love Song",
+          "artist": "Bollywood Chartbusters",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 299276.00899999996,
+          "artworkUrl": "https://c.saavncdn.com/334/Raees-Hindi-2016-20200430093124-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792550857038
+        },
+        {
+          "title": "Surah Al-Fatiha",
+          "artist": "Tanzeem Ahmed",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 55000,
+          "artworkUrl": "https://c.saavncdn.com/281/Islamic-Music-Urdu-2021-20210628114046-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792519007934
+        },
+        {
+          "title": "Surah 114: An-Nas",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792510689749
+        },
+        {
+          "title": "Surah 1: Al-Fatihah",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 180000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792508971743
+        },
+        {
+          "title": "Surah 1: Al-Fatihah",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 180000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792508629996
+        },
+        {
+          "title": "Surah 17: Al-Isra",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792508620351
+        },
+        {
+          "title": "Surah 114: An-Nas",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792508585195
+        },
+        {
+          "title": "Surah 14: Ibrahim",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792503748678
+        },
+        {
+          "title": "Surah 102: At-Takathur",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/TGUZCOTMdzU/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792502038383
+        },
+        {
+          "title": "Surah 103: Al-'Asr",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792501007858
+        },
+        {
+          "title": "Surah 101: Al-Qari'ah",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/bSEZXYlW1cw/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792500994405
+        },
+        {
+          "title": "Surah 100: Al-'Adiyat",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/-NPbWSlN91w/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792484507161
+        },
+        {
+          "title": "Surah 99: Az-Zalzalah",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/7-xJg_p9Xcs/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792484445439
+        },
+        {
+          "title": "Surah 97: Al-Qadr",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/Ls4QNHldQcs/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792484395926
+        },
+        {
+          "title": "Surah 96: Al-'Alaq",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "https://i.ytimg.com/vi/Yfymd-vCgoA/hqdefault.jpg",
+          "type": "play",
+          "timestamp": 1792484296836
+        },
+        {
+          "title": "Surah 7: Al-A'raf",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792482900506
+        },
+        {
+          "title": "Surah 10: Yunus",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792482884792
+        },
+        {
+          "title": "Surah 98: Al-Bayyinah",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792482875024
+        },
+        {
+          "title": "Surah 95: At-Tin",
+          "artist": "Mishary Rashid Alafasy",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 300000,
+          "artworkUrl": "logo.png",
+          "type": "play",
+          "timestamp": 1792482860109
+        },
+        {
+          "title": "094 - ইনশিরাহ্ - As-Sharh ( The Opening Forth) - سورة الشرح",
+          "artist": "Al-Quran Bangla Translation",
+          "genres": [
+            "quran",
+            "islamic"
+          ],
+          "duration": 70000,
+          "artworkUrl": "https://c.saavncdn.com/984/Banger-Hindi-2026-20260808053559-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478969499
+        },
+        {
+          "title": "Gallan Goodiyaan",
+          "artist": "Yashita Sharma",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 296000,
+          "artworkUrl": "https://c.saavncdn.com/240/Dil-Dhadakne-Do-Hindi-2015-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478700597
+        },
+        {
+          "title": "Bhaag Milkha Bhaag (Rock Version)",
+          "artist": "Shankar-Ehsaan-Loy",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 279000,
+          "artworkUrl": "https://c.saavncdn.com/575/Bhaag-Milkha-Bhaag-Hindi-2013-20260120201340-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478418614
+        },
+        {
+          "title": "Kajra Re",
+          "artist": "Shankar-Ehsaan-Loy",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 482000,
+          "artworkUrl": "https://c.saavncdn.com/018/Bunty-Aur-Babli-Hindi-2005-20190329180713-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478412269
+        },
+        {
+          "title": "Kajra Re - Bunty Aur Babli",
+          "artist": "Alisha Chinai",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 485000,
+          "artworkUrl": "https://c.saavncdn.com/017/Halla-Re-Dance-Tracks-2006-Hindi-2006-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478389052
+        },
+        {
+          "title": "Kal Ho Naa Ho",
+          "artist": "Shankar-Ehsaan-Loy",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 321000,
+          "artworkUrl": "https://c.saavncdn.com/587/Kal-Ho-Naa-Ho-Hindi-2003-20190516130956-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792478383215
+        },
+        {
           "title": "Ap khair ul bashar🤍🌷 - Most Beautiful Naat - [Slowed _ Reverb] 2026",
           "artist": "Sabrsoldier07",
           "genres": [
@@ -4615,29 +5085,45 @@
         "Crew - Diljit Dosanjh": 1,
         "Tips Official": 1,
         "Karan Aujla": 1,
-        "Arijit Singh": 2,
+        "Arijit Singh": 5,
         "T-Series": 1,
         "ABT Lofi Music": 1,
-        "Bollywood Chartbusters": 3,
-        "Sabrsoldier07": 2
+        "Bollywood Chartbusters": 4,
+        "Sabrsoldier07": 2,
+        "Shankar-Ehsaan-Loy": 4,
+        "Alisha Chinai": 1,
+        "Yashita Sharma": 1,
+        "Al-Quran Bangla Translation": 1,
+        "Mishary Rashid Alafasy": 17,
+        "Tanzeem Ahmed": 1,
+        "Pritam": 4,
+        "Irshad Kamil": 1,
+        "Tanishk Bagchi": 1,
+        "Amitabh Bhattacharya": 2,
+        "Mithoon": 2,
+        "Kunal More": 1,
+        "Alka Yagnik": 1,
+        "Praveen Immadi": 1,
+        "Harsimran": 1
       },
       "genreAffinity": {
-        "bollywood": 14,
-        "romantic": 14,
+        "bollywood": 38,
+        "romantic": 38,
         "punjabi": 3,
         "lofi": 3,
-        "islamic": 2
+        "islamic": 21,
+        "quran": 19
       },
       "preferredGenres": [
         "bollywood",
         "romantic"
       ],
-      "lastUpdatedDate": "2026-10-19",
+      "lastUpdatedDate": "2026-11-09",
       "dailyMixes": [
         {
-          "id": "daily-mix-1-2026-10-19",
+          "id": "daily-mix-1-2026-11-09",
           "name": "Daily Mix 1 • Bollywood Melodies",
-          "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Bollywood Chartbusters and more",
+          "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Mishary Rashid Alafasy and more",
           "badge": "Updated Today",
           "genre": "bollywood",
           "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
@@ -4703,7 +5189,7 @@
           ]
         },
         {
-          "id": "daily-mix-2-2026-10-19",
+          "id": "daily-mix-2-2026-11-09",
           "name": "Daily Mix 2 • Heartfelt Romance",
           "desc": "Curated today for Md Aswif Sarkar Sarkar • Heartfelt Romance favorites",
           "badge": "Updated Today",
@@ -4771,9 +5257,9 @@
           ]
         },
         {
-          "id": "daily-discovery-2026-10-19",
+          "id": "daily-discovery-2026-11-09",
           "name": "Daily Discovery • Fresh Picks",
-          "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+          "desc": "Fresh acoustic & discovery gems matching your mood for Nov 9",
           "badge": "Daily Discovery",
           "genre": "indie",
           "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
@@ -4839,7 +5325,7 @@
           ]
         },
         {
-          "id": "repeat-rewind-2026-10-19",
+          "id": "repeat-rewind-2026-11-09",
           "name": "Repeat Rewind • On Repeat",
           "desc": "Your most replayed classics and personal favorites kept on deck",
           "badge": "On Repeat",
@@ -4907,19 +5393,19 @@
           ]
         }
       ],
-      "historyCount": 12,
+      "historyCount": 55,
       "dailyMixesPackage": {
-        "todayDate": "2026-10-19",
-        "daySeed": 2149315528,
+        "todayDate": "2026-11-09",
+        "daySeed": 2149345288,
         "userDisplayName": "Md Aswif Sarkar Sarkar",
         "topGenre": "bollywood",
         "topGenreName": "Bollywood Melodies",
-        "topArtist": "Bollywood Chartbusters",
+        "topArtist": "Mishary Rashid Alafasy",
         "dailyMixes": [
           {
-            "id": "daily-mix-1-2026-10-19",
+            "id": "daily-mix-1-2026-11-09",
             "name": "Daily Mix 1 • Bollywood Melodies",
-            "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Bollywood Chartbusters and more",
+            "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Mishary Rashid Alafasy and more",
             "badge": "Updated Today",
             "genre": "bollywood",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
@@ -4985,7 +5471,7 @@
             ]
           },
           {
-            "id": "daily-mix-2-2026-10-19",
+            "id": "daily-mix-2-2026-11-09",
             "name": "Daily Mix 2 • Heartfelt Romance",
             "desc": "Curated today for Md Aswif Sarkar Sarkar • Heartfelt Romance favorites",
             "badge": "Updated Today",
@@ -5053,9 +5539,9 @@
             ]
           },
           {
-            "id": "daily-discovery-2026-10-19",
+            "id": "daily-discovery-2026-11-09",
             "name": "Daily Discovery • Fresh Picks",
-            "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+            "desc": "Fresh acoustic & discovery gems matching your mood for Nov 9",
             "badge": "Daily Discovery",
             "genre": "indie",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
@@ -5121,7 +5607,7 @@
             ]
           },
           {
-            "id": "repeat-rewind-2026-10-19",
+            "id": "repeat-rewind-2026-11-09",
             "name": "Repeat Rewind • On Repeat",
             "desc": "Your most replayed classics and personal favorites kept on deck",
             "badge": "On Repeat",
@@ -5191,14 +5677,14 @@
         ],
         "quickTiles": [
           {
-            "id": "daily-mix-1-2026-10-19",
+            "id": "daily-mix-1-2026-11-09",
             "name": "Bollywood Melodies",
             "coverUrl": "covers/arijit_singh.jpg",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
             "playlistObj": {
-              "id": "daily-mix-1-2026-10-19",
+              "id": "daily-mix-1-2026-11-09",
               "name": "Daily Mix 1 • Bollywood Melodies",
-              "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Bollywood Chartbusters and more",
+              "desc": "Curated today for Md Aswif Sarkar Sarkar • Featuring Mishary Rashid Alafasy and more",
               "badge": "Updated Today",
               "genre": "bollywood",
               "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
@@ -5265,12 +5751,12 @@
             }
           },
           {
-            "id": "daily-mix-2-2026-10-19",
+            "id": "daily-mix-2-2026-11-09",
             "name": "Heartfelt Romance",
             "coverUrl": "covers/top50_india.jpg",
             "gradient": "linear-gradient(145deg, #331A26 0%, #170C12 100%)",
             "playlistObj": {
-              "id": "daily-mix-2-2026-10-19",
+              "id": "daily-mix-2-2026-11-09",
               "name": "Daily Mix 2 • Heartfelt Romance",
               "desc": "Curated today for Md Aswif Sarkar Sarkar • Heartfelt Romance favorites",
               "badge": "Updated Today",
@@ -5347,20 +5833,20 @@
           },
           {
             "id": "top-artist-quick",
-            "name": "Bollywood Chartbusters Essentials",
+            "name": "Mishary Rashid Alafasy Essentials",
             "coverUrl": "covers/arijit_singh.jpg",
-            "query": "Bollywood Chartbusters greatest hits",
+            "query": "Mishary Rashid Alafasy greatest hits",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)"
           },
           {
-            "id": "daily-discovery-2026-10-19",
+            "id": "daily-discovery-2026-11-09",
             "name": "Daily Discovery",
             "coverUrl": "covers/bollywood_butter.jpg",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
             "playlistObj": {
-              "id": "daily-discovery-2026-10-19",
+              "id": "daily-discovery-2026-11-09",
               "name": "Daily Discovery • Fresh Picks",
-              "desc": "Fresh acoustic & discovery gems matching your mood for Oct 19",
+              "desc": "Fresh acoustic & discovery gems matching your mood for Nov 9",
               "badge": "Daily Discovery",
               "genre": "indie",
               "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
@@ -5446,7 +5932,7 @@
             "coverUrl": "covers/arijit_singh.jpg",
             "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
             "playlistObj": {
-              "id": "repeat-rewind-2026-10-19",
+              "id": "repeat-rewind-2026-11-09",
               "name": "Repeat Rewind • On Repeat",
               "desc": "Your most replayed classics and personal favorites kept on deck",
               "badge": "On Repeat",
@@ -5516,8 +6002,8 @@
           }
         ],
         "becauseYouLove": {
-          "title": "Because You Love Bollywood Chartbusters",
-          "subtitle": "Recommendations based on your repeated listening to Bollywood Chartbusters & Bollywood Melodies",
+          "title": "Because You Love Mishary Rashid Alafasy",
+          "subtitle": "Recommendations based on your repeated listening to Mishary Rashid Alafasy & Bollywood Melodies",
           "tracks": [
             {
               "title": "Satranga",
@@ -5580,7 +6066,7 @@
       }
     },
     "createdAt": 1792224238977,
-    "lastActive": 1792424878203,
+    "lastActive": 1794083036723,
     "_id": "6ad3c313090b90edc7cc0582"
   },
   "customer_reloadtest_example_com": {
@@ -6576,6 +7062,42 @@
     "queue": [],
     "tasteProfile": {
       "listenedTracks": [
+        {
+          "title": "Amar Onge Onge",
+          "artist": "Lagnajita Chakraborty",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 157000,
+          "artworkUrl": "https://c.saavncdn.com/038/Charitraheen-Bengali-2018-20260530011401-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792492966271
+        },
+        {
+          "title": "Jago Maa",
+          "artist": "Ritam Sen",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 319000,
+          "artworkUrl": "https://c.saavncdn.com/666/Devi-Chowdhurani-Original-Motion-Picture-Soundtrack-Bengali-2025-20251014203134-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792492935419
+        },
+        {
+          "title": "Tomar Khola Hawa (From \"Felubakshi\")",
+          "artist": "Rabindranath Tagore",
+          "genres": [
+            "bollywood",
+            "romantic"
+          ],
+          "duration": 271000,
+          "artworkUrl": "https://c.saavncdn.com/602/Tomar-Khola-Hawa-From-Felubakshi-Bengali-2025-20250117083116-500x500.jpg",
+          "type": "play",
+          "timestamp": 1792492027582
+        },
         {
           "title": "Let'Em Play",
           "artist": "Karan Aujla",
@@ -7718,11 +8240,14 @@
         "Badshah": 1,
         "Atif Aslam": 1,
         "Benny Dayal": 1,
-        "Avvy Sra": 1
+        "Avvy Sra": 1,
+        "Rabindranath Tagore": 1,
+        "Ritam Sen": 1,
+        "Lagnajita Chakraborty": 1
       },
       "genreAffinity": {
-        "bollywood": 79,
-        "romantic": 79,
+        "bollywood": 82,
+        "romantic": 82,
         "sufi": 5,
         "punjabi": 21,
         "indie": 1
@@ -7732,39 +8257,18 @@
         "romantic",
         "sufi"
       ],
-      "lastUpdatedDate": "2026-10-18",
+      "lastUpdatedDate": "2026-10-20",
       "dailyMixes": [
         {
-          "id": "daily-mix-1-2026-10-18",
+          "id": "daily-mix-1-2026-10-20",
           "name": "Daily Mix 1 • Bollywood Melodies",
-          "desc": "Curated today for Aswif • Featuring Kalarab Shilpigosthi and more",
+          "desc": "Curated today for Aswif • Featuring Amitabh Bhattacharya and more",
           "badge": "Updated Today",
           "genre": "bollywood",
           "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-          "coverUrl": "covers/arijit_singh.jpg",
+          "coverUrl": "covers/bollywood_butter.jpg",
           "tracksCount": 8,
           "tracks": [
-            {
-              "title": "Tum Hi Ho",
-              "artist": "Arijit Singh & Mithoon",
-              "duration": "04:22",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Tum Hi Ho Aashiqui 2"
-            },
-            {
-              "title": "Channa Mereya",
-              "artist": "Arijit Singh",
-              "duration": "04:49",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Channa Mereya Ae Dil Hai Mushkil"
-            },
-            {
-              "title": "Chaleya",
-              "artist": "Arijit Singh & Shilpa Rao",
-              "duration": "03:20",
-              "artworkUrl": "covers/hot_hits_hindi.jpg",
-              "query": "Chaleya Jawan Arijit Singh"
-            },
             {
               "title": "Shayad",
               "artist": "Arijit Singh & Pritam",
@@ -7799,11 +8303,32 @@
               "duration": "05:41",
               "artworkUrl": "covers/arijit_singh.jpg",
               "query": "Agar Tum Saath Ho Tamasha"
+            },
+            {
+              "title": "Hawayein",
+              "artist": "Arijit Singh & Pritam",
+              "duration": "04:50",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Hawayein Jab Harry Met Sejal"
+            },
+            {
+              "title": "Kesariya",
+              "artist": "Arijit Singh & Pritam",
+              "duration": "04:28",
+              "artworkUrl": "covers/bollywood_butter.jpg",
+              "query": "Kesariya Arijit Singh Brahmastra"
+            },
+            {
+              "title": "Tum Hi Ho",
+              "artist": "Arijit Singh & Mithoon",
+              "duration": "04:22",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Tum Hi Ho Aashiqui 2"
             }
           ]
         },
         {
-          "id": "daily-mix-2-2026-10-18",
+          "id": "daily-mix-2-2026-10-20",
           "name": "Daily Mix 2 • Heartfelt Romance",
           "desc": "Curated today for Aswif • Heartfelt Romance favorites",
           "badge": "Updated Today",
@@ -7812,6 +8337,13 @@
           "coverUrl": "covers/atif_aslam.jpg",
           "tracksCount": 8,
           "tracks": [
+            {
+              "title": "Jeena Jeena",
+              "artist": "Atif Aslam",
+              "duration": "03:49",
+              "artworkUrl": "covers/atif_aslam.jpg",
+              "query": "Jeena Jeena Badlapur Atif Aslam"
+            },
             {
               "title": "Tera Hone Laga Hoon",
               "artist": "Atif Aslam & Alisha Chinai",
@@ -7860,33 +8392,19 @@
               "duration": "04:40",
               "artworkUrl": "covers/arijit_singh.jpg",
               "query": "Mast Magan 2 States Arijit Singh"
-            },
-            {
-              "title": "Tum Hi Ho",
-              "artist": "Arijit Singh",
-              "duration": "04:22",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Tum Hi Ho Arijit Singh"
             }
           ]
         },
         {
-          "id": "daily-discovery-2026-10-18",
+          "id": "daily-discovery-2026-10-20",
           "name": "Daily Discovery • Fresh Picks",
-          "desc": "Fresh acoustic & discovery gems matching your mood for Oct 18",
+          "desc": "Fresh acoustic & discovery gems matching your mood for Oct 20",
           "badge": "Daily Discovery",
           "genre": "sufi",
           "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
           "coverUrl": "covers/sufi_mystics.jpg",
           "tracksCount": 8,
           "tracks": [
-            {
-              "title": "Dam Mast Qalandar",
-              "artist": "Nusrat Fateh Ali Khan",
-              "duration": "08:15",
-              "artworkUrl": "covers/sufi_mystics.jpg",
-              "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
-            },
             {
               "title": "Afreen Afreen",
               "artist": "Rahat Fateh Ali Khan & Momina",
@@ -7935,54 +8453,28 @@
               "duration": "10:28",
               "artworkUrl": "covers/atif_aslam.jpg",
               "query": "Tajdar e Haram Atif Aslam Coke Studio"
+            },
+            {
+              "title": "Dam Mast Qalandar",
+              "artist": "Nusrat Fateh Ali Khan",
+              "duration": "08:15",
+              "artworkUrl": "covers/sufi_mystics.jpg",
+              "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+              "source": "youtube"
             }
           ]
         },
         {
-          "id": "repeat-rewind-2026-10-18",
+          "id": "repeat-rewind-2026-10-20",
           "name": "Repeat Rewind • On Repeat",
           "desc": "Your most replayed classics and personal favorites kept on deck",
           "badge": "On Repeat",
           "genre": "favorites",
           "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
-          "coverUrl": "covers/top50_india.jpg",
+          "coverUrl": "covers/arijit_singh.jpg",
           "tracksCount": 8,
           "tracks": [
-            {
-              "title": "O Sajni Re",
-              "artist": "Arijit Singh",
-              "duration": "03:25",
-              "artworkUrl": "covers/top50_india.jpg",
-              "query": "O Sajni Re Arijit Singh"
-            },
-            {
-              "title": "Heeriye",
-              "artist": "Jasleen Royal & Arijit Singh",
-              "duration": "03:15",
-              "artworkUrl": "covers/hot_hits_hindi.jpg",
-              "query": "Heeriye Jasleen Royal Arijit Singh"
-            },
-            {
-              "title": "Tu Jaane Na",
-              "artist": "Atif Aslam",
-              "duration": "05:41",
-              "artworkUrl": "covers/atif_aslam.jpg",
-              "query": "Tu Jaane Na Atif Aslam"
-            },
-            {
-              "title": "Apna Bana Le",
-              "artist": "Arijit Singh & Sachin-Jigar",
-              "duration": "04:21",
-              "artworkUrl": "covers/top50_india.jpg",
-              "query": "Apna Bana Le Arijit Singh"
-            },
-            {
-              "title": "Mast Magan",
-              "artist": "Arijit Singh & Chinmayi",
-              "duration": "04:40",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Mast Magan 2 States Arijit Singh"
-            },
             {
               "title": "Tum Hi Ho",
               "artist": "Arijit Singh",
@@ -8003,50 +8495,64 @@
               "duration": "03:49",
               "artworkUrl": "covers/atif_aslam.jpg",
               "query": "Jeena Jeena Badlapur Atif Aslam"
+            },
+            {
+              "title": "Tera Hone Laga Hoon",
+              "artist": "Atif Aslam & Alisha Chinai",
+              "duration": "04:59",
+              "artworkUrl": "covers/atif_aslam.jpg",
+              "query": "Tera Hone Laga Hoon Atif Aslam"
+            },
+            {
+              "title": "Ve Kamleya",
+              "artist": "Arijit Singh & Shreya Ghoshal",
+              "duration": "04:06",
+              "artworkUrl": "covers/top50_india.jpg",
+              "query": "Ve Kamleya Arijit Singh"
+            },
+            {
+              "title": "O Sajni Re",
+              "artist": "Arijit Singh",
+              "duration": "03:25",
+              "artworkUrl": "covers/top50_india.jpg",
+              "query": "O Sajni Re Arijit Singh"
+            },
+            {
+              "title": "Heeriye",
+              "artist": "Jasleen Royal & Arijit Singh",
+              "duration": "03:15",
+              "artworkUrl": "covers/hot_hits_hindi.jpg",
+              "query": "Heeriye Jasleen Royal Arijit Singh"
+            },
+            {
+              "title": "Tu Jaane Na",
+              "artist": "Atif Aslam",
+              "duration": "05:41",
+              "artworkUrl": "covers/atif_aslam.jpg",
+              "query": "Tu Jaane Na Atif Aslam"
             }
           ]
         }
       ],
-      "historyCount": 95,
+      "historyCount": 98,
       "dailyMixesPackage": {
-        "todayDate": "2026-10-18",
-        "daySeed": 2751561711,
+        "todayDate": "2026-10-20",
+        "daySeed": 2751561734,
         "userDisplayName": "Aswif",
         "topGenre": "bollywood",
         "topGenreName": "Bollywood Melodies",
-        "topArtist": "Kalarab Shilpigosthi",
+        "topArtist": "Amitabh Bhattacharya",
         "dailyMixes": [
           {
-            "id": "daily-mix-1-2026-10-18",
+            "id": "daily-mix-1-2026-10-20",
             "name": "Daily Mix 1 • Bollywood Melodies",
-            "desc": "Curated today for Aswif • Featuring Kalarab Shilpigosthi and more",
+            "desc": "Curated today for Aswif • Featuring Amitabh Bhattacharya and more",
             "badge": "Updated Today",
             "genre": "bollywood",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-            "coverUrl": "covers/arijit_singh.jpg",
+            "coverUrl": "covers/bollywood_butter.jpg",
             "tracksCount": 8,
             "tracks": [
-              {
-                "title": "Tum Hi Ho",
-                "artist": "Arijit Singh & Mithoon",
-                "duration": "04:22",
-                "artworkUrl": "covers/arijit_singh.jpg",
-                "query": "Tum Hi Ho Aashiqui 2"
-              },
-              {
-                "title": "Channa Mereya",
-                "artist": "Arijit Singh",
-                "duration": "04:49",
-                "artworkUrl": "covers/arijit_singh.jpg",
-                "query": "Channa Mereya Ae Dil Hai Mushkil"
-              },
-              {
-                "title": "Chaleya",
-                "artist": "Arijit Singh & Shilpa Rao",
-                "duration": "03:20",
-                "artworkUrl": "covers/hot_hits_hindi.jpg",
-                "query": "Chaleya Jawan Arijit Singh"
-              },
               {
                 "title": "Shayad",
                 "artist": "Arijit Singh & Pritam",
@@ -8081,11 +8587,32 @@
                 "duration": "05:41",
                 "artworkUrl": "covers/arijit_singh.jpg",
                 "query": "Agar Tum Saath Ho Tamasha"
+              },
+              {
+                "title": "Hawayein",
+                "artist": "Arijit Singh & Pritam",
+                "duration": "04:50",
+                "artworkUrl": "covers/arijit_singh.jpg",
+                "query": "Hawayein Jab Harry Met Sejal"
+              },
+              {
+                "title": "Kesariya",
+                "artist": "Arijit Singh & Pritam",
+                "duration": "04:28",
+                "artworkUrl": "covers/bollywood_butter.jpg",
+                "query": "Kesariya Arijit Singh Brahmastra"
+              },
+              {
+                "title": "Tum Hi Ho",
+                "artist": "Arijit Singh & Mithoon",
+                "duration": "04:22",
+                "artworkUrl": "covers/arijit_singh.jpg",
+                "query": "Tum Hi Ho Aashiqui 2"
               }
             ]
           },
           {
-            "id": "daily-mix-2-2026-10-18",
+            "id": "daily-mix-2-2026-10-20",
             "name": "Daily Mix 2 • Heartfelt Romance",
             "desc": "Curated today for Aswif • Heartfelt Romance favorites",
             "badge": "Updated Today",
@@ -8094,6 +8621,13 @@
             "coverUrl": "covers/atif_aslam.jpg",
             "tracksCount": 8,
             "tracks": [
+              {
+                "title": "Jeena Jeena",
+                "artist": "Atif Aslam",
+                "duration": "03:49",
+                "artworkUrl": "covers/atif_aslam.jpg",
+                "query": "Jeena Jeena Badlapur Atif Aslam"
+              },
               {
                 "title": "Tera Hone Laga Hoon",
                 "artist": "Atif Aslam & Alisha Chinai",
@@ -8142,33 +8676,19 @@
                 "duration": "04:40",
                 "artworkUrl": "covers/arijit_singh.jpg",
                 "query": "Mast Magan 2 States Arijit Singh"
-              },
-              {
-                "title": "Tum Hi Ho",
-                "artist": "Arijit Singh",
-                "duration": "04:22",
-                "artworkUrl": "covers/arijit_singh.jpg",
-                "query": "Tum Hi Ho Arijit Singh"
               }
             ]
           },
           {
-            "id": "daily-discovery-2026-10-18",
+            "id": "daily-discovery-2026-10-20",
             "name": "Daily Discovery • Fresh Picks",
-            "desc": "Fresh acoustic & discovery gems matching your mood for Oct 18",
+            "desc": "Fresh acoustic & discovery gems matching your mood for Oct 20",
             "badge": "Daily Discovery",
             "genre": "sufi",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
             "coverUrl": "covers/sufi_mystics.jpg",
             "tracksCount": 8,
             "tracks": [
-              {
-                "title": "Dam Mast Qalandar",
-                "artist": "Nusrat Fateh Ali Khan",
-                "duration": "08:15",
-                "artworkUrl": "covers/sufi_mystics.jpg",
-                "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
-              },
               {
                 "title": "Afreen Afreen",
                 "artist": "Rahat Fateh Ali Khan & Momina",
@@ -8217,54 +8737,28 @@
                 "duration": "10:28",
                 "artworkUrl": "covers/atif_aslam.jpg",
                 "query": "Tajdar e Haram Atif Aslam Coke Studio"
+              },
+              {
+                "title": "Dam Mast Qalandar",
+                "artist": "Nusrat Fateh Ali Khan",
+                "duration": "08:15",
+                "artworkUrl": "covers/sufi_mystics.jpg",
+                "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                "source": "youtube"
               }
             ]
           },
           {
-            "id": "repeat-rewind-2026-10-18",
+            "id": "repeat-rewind-2026-10-20",
             "name": "Repeat Rewind • On Repeat",
             "desc": "Your most replayed classics and personal favorites kept on deck",
             "badge": "On Repeat",
             "genre": "favorites",
             "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
-            "coverUrl": "covers/top50_india.jpg",
+            "coverUrl": "covers/arijit_singh.jpg",
             "tracksCount": 8,
             "tracks": [
-              {
-                "title": "O Sajni Re",
-                "artist": "Arijit Singh",
-                "duration": "03:25",
-                "artworkUrl": "covers/top50_india.jpg",
-                "query": "O Sajni Re Arijit Singh"
-              },
-              {
-                "title": "Heeriye",
-                "artist": "Jasleen Royal & Arijit Singh",
-                "duration": "03:15",
-                "artworkUrl": "covers/hot_hits_hindi.jpg",
-                "query": "Heeriye Jasleen Royal Arijit Singh"
-              },
-              {
-                "title": "Tu Jaane Na",
-                "artist": "Atif Aslam",
-                "duration": "05:41",
-                "artworkUrl": "covers/atif_aslam.jpg",
-                "query": "Tu Jaane Na Atif Aslam"
-              },
-              {
-                "title": "Apna Bana Le",
-                "artist": "Arijit Singh & Sachin-Jigar",
-                "duration": "04:21",
-                "artworkUrl": "covers/top50_india.jpg",
-                "query": "Apna Bana Le Arijit Singh"
-              },
-              {
-                "title": "Mast Magan",
-                "artist": "Arijit Singh & Chinmayi",
-                "duration": "04:40",
-                "artworkUrl": "covers/arijit_singh.jpg",
-                "query": "Mast Magan 2 States Arijit Singh"
-              },
               {
                 "title": "Tum Hi Ho",
                 "artist": "Arijit Singh",
@@ -8285,47 +8779,61 @@
                 "duration": "03:49",
                 "artworkUrl": "covers/atif_aslam.jpg",
                 "query": "Jeena Jeena Badlapur Atif Aslam"
+              },
+              {
+                "title": "Tera Hone Laga Hoon",
+                "artist": "Atif Aslam & Alisha Chinai",
+                "duration": "04:59",
+                "artworkUrl": "covers/atif_aslam.jpg",
+                "query": "Tera Hone Laga Hoon Atif Aslam"
+              },
+              {
+                "title": "Ve Kamleya",
+                "artist": "Arijit Singh & Shreya Ghoshal",
+                "duration": "04:06",
+                "artworkUrl": "covers/top50_india.jpg",
+                "query": "Ve Kamleya Arijit Singh"
+              },
+              {
+                "title": "O Sajni Re",
+                "artist": "Arijit Singh",
+                "duration": "03:25",
+                "artworkUrl": "covers/top50_india.jpg",
+                "query": "O Sajni Re Arijit Singh"
+              },
+              {
+                "title": "Heeriye",
+                "artist": "Jasleen Royal & Arijit Singh",
+                "duration": "03:15",
+                "artworkUrl": "covers/hot_hits_hindi.jpg",
+                "query": "Heeriye Jasleen Royal Arijit Singh"
+              },
+              {
+                "title": "Tu Jaane Na",
+                "artist": "Atif Aslam",
+                "duration": "05:41",
+                "artworkUrl": "covers/atif_aslam.jpg",
+                "query": "Tu Jaane Na Atif Aslam"
               }
             ]
           }
         ],
         "quickTiles": [
           {
-            "id": "daily-mix-1-2026-10-18",
+            "id": "daily-mix-1-2026-10-20",
             "name": "Bollywood Melodies",
-            "coverUrl": "covers/arijit_singh.jpg",
+            "coverUrl": "covers/bollywood_butter.jpg",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
             "playlistObj": {
-              "id": "daily-mix-1-2026-10-18",
+              "id": "daily-mix-1-2026-10-20",
               "name": "Daily Mix 1 • Bollywood Melodies",
-              "desc": "Curated today for Aswif • Featuring Kalarab Shilpigosthi and more",
+              "desc": "Curated today for Aswif • Featuring Amitabh Bhattacharya and more",
               "badge": "Updated Today",
               "genre": "bollywood",
               "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)",
-              "coverUrl": "covers/arijit_singh.jpg",
+              "coverUrl": "covers/bollywood_butter.jpg",
               "tracksCount": 8,
               "tracks": [
-                {
-                  "title": "Tum Hi Ho",
-                  "artist": "Arijit Singh & Mithoon",
-                  "duration": "04:22",
-                  "artworkUrl": "covers/arijit_singh.jpg",
-                  "query": "Tum Hi Ho Aashiqui 2"
-                },
-                {
-                  "title": "Channa Mereya",
-                  "artist": "Arijit Singh",
-                  "duration": "04:49",
-                  "artworkUrl": "covers/arijit_singh.jpg",
-                  "query": "Channa Mereya Ae Dil Hai Mushkil"
-                },
-                {
-                  "title": "Chaleya",
-                  "artist": "Arijit Singh & Shilpa Rao",
-                  "duration": "03:20",
-                  "artworkUrl": "covers/hot_hits_hindi.jpg",
-                  "query": "Chaleya Jawan Arijit Singh"
-                },
                 {
                   "title": "Shayad",
                   "artist": "Arijit Singh & Pritam",
@@ -8360,17 +8868,38 @@
                   "duration": "05:41",
                   "artworkUrl": "covers/arijit_singh.jpg",
                   "query": "Agar Tum Saath Ho Tamasha"
+                },
+                {
+                  "title": "Hawayein",
+                  "artist": "Arijit Singh & Pritam",
+                  "duration": "04:50",
+                  "artworkUrl": "covers/arijit_singh.jpg",
+                  "query": "Hawayein Jab Harry Met Sejal"
+                },
+                {
+                  "title": "Kesariya",
+                  "artist": "Arijit Singh & Pritam",
+                  "duration": "04:28",
+                  "artworkUrl": "covers/bollywood_butter.jpg",
+                  "query": "Kesariya Arijit Singh Brahmastra"
+                },
+                {
+                  "title": "Tum Hi Ho",
+                  "artist": "Arijit Singh & Mithoon",
+                  "duration": "04:22",
+                  "artworkUrl": "covers/arijit_singh.jpg",
+                  "query": "Tum Hi Ho Aashiqui 2"
                 }
               ]
             }
           },
           {
-            "id": "daily-mix-2-2026-10-18",
+            "id": "daily-mix-2-2026-10-20",
             "name": "Heartfelt Romance",
             "coverUrl": "covers/atif_aslam.jpg",
             "gradient": "linear-gradient(145deg, #331A26 0%, #170C12 100%)",
             "playlistObj": {
-              "id": "daily-mix-2-2026-10-18",
+              "id": "daily-mix-2-2026-10-20",
               "name": "Daily Mix 2 • Heartfelt Romance",
               "desc": "Curated today for Aswif • Heartfelt Romance favorites",
               "badge": "Updated Today",
@@ -8379,6 +8908,13 @@
               "coverUrl": "covers/atif_aslam.jpg",
               "tracksCount": 8,
               "tracks": [
+                {
+                  "title": "Jeena Jeena",
+                  "artist": "Atif Aslam",
+                  "duration": "03:49",
+                  "artworkUrl": "covers/atif_aslam.jpg",
+                  "query": "Jeena Jeena Badlapur Atif Aslam"
+                },
                 {
                   "title": "Tera Hone Laga Hoon",
                   "artist": "Atif Aslam & Alisha Chinai",
@@ -8427,13 +8963,6 @@
                   "duration": "04:40",
                   "artworkUrl": "covers/arijit_singh.jpg",
                   "query": "Mast Magan 2 States Arijit Singh"
-                },
-                {
-                  "title": "Tum Hi Ho",
-                  "artist": "Arijit Singh",
-                  "duration": "04:22",
-                  "artworkUrl": "covers/arijit_singh.jpg",
-                  "query": "Tum Hi Ho Arijit Singh"
                 }
               ]
             }
@@ -8447,33 +8976,26 @@
           },
           {
             "id": "top-artist-quick",
-            "name": "Kalarab Shilpigosthi Essentials",
-            "coverUrl": "covers/arijit_singh.jpg",
-            "query": "Kalarab Shilpigosthi greatest hits",
+            "name": "Amitabh Bhattacharya Essentials",
+            "coverUrl": "covers/bollywood_butter.jpg",
+            "query": "Amitabh Bhattacharya greatest hits",
             "gradient": "linear-gradient(145deg, #2D1A36 0%, #150C1B 100%)"
           },
           {
-            "id": "daily-discovery-2026-10-18",
+            "id": "daily-discovery-2026-10-20",
             "name": "Daily Discovery",
             "coverUrl": "covers/sufi_mystics.jpg",
             "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
             "playlistObj": {
-              "id": "daily-discovery-2026-10-18",
+              "id": "daily-discovery-2026-10-20",
               "name": "Daily Discovery • Fresh Picks",
-              "desc": "Fresh acoustic & discovery gems matching your mood for Oct 18",
+              "desc": "Fresh acoustic & discovery gems matching your mood for Oct 20",
               "badge": "Daily Discovery",
               "genre": "sufi",
               "gradient": "linear-gradient(145deg, #1C332B 0%, #0C1A15 100%)",
               "coverUrl": "covers/sufi_mystics.jpg",
               "tracksCount": 8,
               "tracks": [
-                {
-                  "title": "Dam Mast Qalandar",
-                  "artist": "Nusrat Fateh Ali Khan",
-                  "duration": "08:15",
-                  "artworkUrl": "covers/sufi_mystics.jpg",
-                  "query": "Dam Mast Qalandar Nusrat Fateh Ali Khan"
-                },
                 {
                   "title": "Afreen Afreen",
                   "artist": "Rahat Fateh Ali Khan & Momina",
@@ -8522,6 +9044,15 @@
                   "duration": "10:28",
                   "artworkUrl": "covers/atif_aslam.jpg",
                   "query": "Tajdar e Haram Atif Aslam Coke Studio"
+                },
+                {
+                  "title": "Dam Mast Qalandar",
+                  "artist": "Nusrat Fateh Ali Khan",
+                  "duration": "08:15",
+                  "artworkUrl": "covers/sufi_mystics.jpg",
+                  "query": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                  "url": "https://www.youtube.com/watch?v=SKZAiWSquA0",
+                  "source": "youtube"
                 }
               ]
             }
@@ -8543,53 +9074,18 @@
           {
             "id": "repeat-rewind-quick",
             "name": "Repeat Rewind",
-            "coverUrl": "covers/top50_india.jpg",
+            "coverUrl": "covers/arijit_singh.jpg",
             "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
             "playlistObj": {
-              "id": "repeat-rewind-2026-10-18",
+              "id": "repeat-rewind-2026-10-20",
               "name": "Repeat Rewind • On Repeat",
               "desc": "Your most replayed classics and personal favorites kept on deck",
               "badge": "On Repeat",
               "genre": "favorites",
               "gradient": "linear-gradient(145deg, #332029 0%, #170E13 100%)",
-              "coverUrl": "covers/top50_india.jpg",
+              "coverUrl": "covers/arijit_singh.jpg",
               "tracksCount": 8,
               "tracks": [
-                {
-                  "title": "O Sajni Re",
-                  "artist": "Arijit Singh",
-                  "duration": "03:25",
-                  "artworkUrl": "covers/top50_india.jpg",
-                  "query": "O Sajni Re Arijit Singh"
-                },
-                {
-                  "title": "Heeriye",
-                  "artist": "Jasleen Royal & Arijit Singh",
-                  "duration": "03:15",
-                  "artworkUrl": "covers/hot_hits_hindi.jpg",
-                  "query": "Heeriye Jasleen Royal Arijit Singh"
-                },
-                {
-                  "title": "Tu Jaane Na",
-                  "artist": "Atif Aslam",
-                  "duration": "05:41",
-                  "artworkUrl": "covers/atif_aslam.jpg",
-                  "query": "Tu Jaane Na Atif Aslam"
-                },
-                {
-                  "title": "Apna Bana Le",
-                  "artist": "Arijit Singh & Sachin-Jigar",
-                  "duration": "04:21",
-                  "artworkUrl": "covers/top50_india.jpg",
-                  "query": "Apna Bana Le Arijit Singh"
-                },
-                {
-                  "title": "Mast Magan",
-                  "artist": "Arijit Singh & Chinmayi",
-                  "duration": "04:40",
-                  "artworkUrl": "covers/arijit_singh.jpg",
-                  "query": "Mast Magan 2 States Arijit Singh"
-                },
                 {
                   "title": "Tum Hi Ho",
                   "artist": "Arijit Singh",
@@ -8610,15 +9106,78 @@
                   "duration": "03:49",
                   "artworkUrl": "covers/atif_aslam.jpg",
                   "query": "Jeena Jeena Badlapur Atif Aslam"
+                },
+                {
+                  "title": "Tera Hone Laga Hoon",
+                  "artist": "Atif Aslam & Alisha Chinai",
+                  "duration": "04:59",
+                  "artworkUrl": "covers/atif_aslam.jpg",
+                  "query": "Tera Hone Laga Hoon Atif Aslam"
+                },
+                {
+                  "title": "Ve Kamleya",
+                  "artist": "Arijit Singh & Shreya Ghoshal",
+                  "duration": "04:06",
+                  "artworkUrl": "covers/top50_india.jpg",
+                  "query": "Ve Kamleya Arijit Singh"
+                },
+                {
+                  "title": "O Sajni Re",
+                  "artist": "Arijit Singh",
+                  "duration": "03:25",
+                  "artworkUrl": "covers/top50_india.jpg",
+                  "query": "O Sajni Re Arijit Singh"
+                },
+                {
+                  "title": "Heeriye",
+                  "artist": "Jasleen Royal & Arijit Singh",
+                  "duration": "03:15",
+                  "artworkUrl": "covers/hot_hits_hindi.jpg",
+                  "query": "Heeriye Jasleen Royal Arijit Singh"
+                },
+                {
+                  "title": "Tu Jaane Na",
+                  "artist": "Atif Aslam",
+                  "duration": "05:41",
+                  "artworkUrl": "covers/atif_aslam.jpg",
+                  "query": "Tu Jaane Na Atif Aslam"
                 }
               ]
             }
           }
         ],
         "becauseYouLove": {
-          "title": "Because You Love Kalarab Shilpigosthi",
-          "subtitle": "Recommendations based on your repeated listening to Kalarab Shilpigosthi & Bollywood Melodies",
+          "title": "Because You Love Amitabh Bhattacharya",
+          "subtitle": "Recommendations based on your repeated listening to Amitabh Bhattacharya & Bollywood Melodies",
           "tracks": [
+            {
+              "title": "Agar Tum Saath Ho",
+              "artist": "Arijit Singh & Alka Yagnik",
+              "duration": "05:41",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Agar Tum Saath Ho Tamasha"
+            },
+            {
+              "title": "Hawayein",
+              "artist": "Arijit Singh & Pritam",
+              "duration": "04:50",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Hawayein Jab Harry Met Sejal"
+            },
+            {
+              "title": "Kesariya",
+              "artist": "Arijit Singh & Pritam",
+              "duration": "04:28",
+              "artworkUrl": "covers/bollywood_butter.jpg",
+              "query": "Kesariya Arijit Singh Brahmastra"
+            },
+            {
+              "title": "Tum Hi Ho",
+              "artist": "Arijit Singh & Mithoon",
+              "duration": "04:22",
+              "artworkUrl": "covers/arijit_singh.jpg",
+              "query": "Tum Hi Ho Aashiqui 2"
+            },
             {
               "title": "Channa Mereya",
               "artist": "Arijit Singh",
@@ -8646,41 +9205,13 @@
               "duration": "03:50",
               "artworkUrl": "covers/bollywood_butter.jpg",
               "query": "Raataan Lambiyan Shershaah"
-            },
-            {
-              "title": "Satranga",
-              "artist": "Arijit Singh (Animal)",
-              "duration": "04:31",
-              "artworkUrl": "covers/hot_hits_hindi.jpg",
-              "query": "Satranga Animal Arijit Singh"
-            },
-            {
-              "title": "Pee Loon",
-              "artist": "Mohit Chauhan & Pritam",
-              "duration": "04:47",
-              "artworkUrl": "covers/bollywood_butter.jpg",
-              "query": "Pee Loon Mohit Chauhan"
-            },
-            {
-              "title": "Agar Tum Saath Ho",
-              "artist": "Arijit Singh & Alka Yagnik",
-              "duration": "05:41",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Agar Tum Saath Ho Tamasha"
-            },
-            {
-              "title": "Hawayein",
-              "artist": "Arijit Singh & Pritam",
-              "duration": "04:50",
-              "artworkUrl": "covers/arijit_singh.jpg",
-              "query": "Hawayein Jab Harry Met Sejal"
             }
           ]
         }
       }
     },
     "createdAt": 1792312145425,
-    "lastActive": 1792349040469
+    "lastActive": 1792492966271
   },
   "customer_cyber_operative_spysec_network": {
     "id": "customer_cyber_operative_spysec_network",

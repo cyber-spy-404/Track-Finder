@@ -194,7 +194,25 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Tabular Numerals on all stats, durations, and counters */
+/* Typography & Text Balance Standards (WCAG & Emil Kowalski Design Engineering) */
+h1, h2, h3, h4, h5, h6,
+.hero-title,
+.shelf-title,
+.modal-title,
+.playlist-title,
+.section-title {
+  text-wrap: balance;
+}
+
+p,
+.shelf-subtitle,
+.card-desc,
+.playlist-description,
+.hero-desc {
+  text-wrap: pretty;
+}
+
+/* Tabular Numerals on all stats, durations, timestamps, and counters */
 .tabular-nums,
 .time-label,
 .track-time,
@@ -262,6 +280,18 @@ button:active:not(:disabled),
 .player-extra-btn:active {
   transform: scale(0.96) !important;
   transition: transform var(--duration-instant) var(--ease-out) !important;
+}
+
+/* Universal Accessibility: Reduced Motion Fallback */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ==========================================================================

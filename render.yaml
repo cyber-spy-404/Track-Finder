@@ -16,6 +16,10 @@ services:
         sync: false
       - key: CLIENT_ID
         value: "1559615126406168646"
+      - key: CLIENT_SECRET
+        sync: false
+      - key: GUILD_ID
+        sync: false
       - key: APK_DOWNLOAD_URL
         sync: false
       - key: LAVALINK_URL
@@ -42,6 +46,10 @@ services:
         sync: false
       - key: CLIENT_ID
         value: "1559615126406168646"
+      - key: CLIENT_SECRET
+        sync: false
+      - key: GUILD_ID
+        sync: false
       - key: LAVALINK_URL
         value: "http://lavalink.jirayu.net:13592"
       - key: LAVALINK_AUTH

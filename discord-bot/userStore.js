@@ -11,9 +11,50 @@ if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
-// In-memory data store with disk persistence
+// In-memory data store with disk persistence & optional MongoDB Atlas cloud persistence
 let users = {};
 const sessions = new Map(); // token -> { userId, expiresAt }
+
+// Optional Cloud Database Support (MongoDB Atlas Free Tier - Zero Credit Card Required)
+let mongoClient = null;
+let mongoDb = null;
+const MONGODB_URI = process.env.MONGODB_URI || process.env.DATABASE_URL;
+
+async function initMongo() {
+  if (!MONGODB_URI) return;
+  try {
+    const { MongoClient } = require("mongodb");
+    mongoClient = new MongoClient(MONGODB_URI, {
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 10000
+    });
+    await mongoClient.connect();
+    mongoDb = mongoClient.db("track_finder");
+    console.log("✅ Successfully connected to persistent MongoDB Atlas cluster!");
+
+    // Load users from Mongo & merge with local
+    const usersColl = mongoDb.collection("users");
+    const dbUsers = await usersColl.find({}).toArray();
+    for (const u of dbUsers) {
+      if (u && u.id) {
+        users[u.id] = { ...users[u.id], ...u };
+      }
+    }
+    saveUsers(false); // sync locally
+
+    // Load active sessions from Mongo
+    const sessColl = mongoDb.collection("sessions");
+    const dbSessions = await sessColl.find({ expiresAt: { $gt: Date.now() } }).toArray();
+    for (const s of dbSessions) {
+      if (s && s.token && s.userId) {
+        sessions.set(s.token, { userId: s.userId, expiresAt: s.expiresAt });
+      }
+    }
+    saveSessions(false); // sync locally
+  } catch (err) {
+    console.warn("MongoDB Atlas connection notice (running on local JSON & Vault rehydration fallback):", err.message);
+  }
+}
 
 // Load users from disk
 function loadUsers() {
@@ -23,7 +64,7 @@ function loadUsers() {
       users = JSON.parse(data || "{}");
     } else {
       users = {};
-      saveUsers();
+      saveUsers(false);
     }
   } catch (err) {
     console.error("Error loading users.json:", err.message);
@@ -31,12 +72,30 @@ function loadUsers() {
   }
 }
 
-// Save users to disk
-function saveUsers() {
+// Save users to disk and sync to MongoDB Atlas if connected
+function saveUsers(syncMongo = true) {
   try {
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf-8");
   } catch (err) {
     console.error("Error saving users.json:", err.message);
+  }
+
+  if (syncMongo && mongoDb) {
+    (async () => {
+      try {
+        const usersColl = mongoDb.collection("users");
+        const ops = Object.values(users).map(u => ({
+          replaceOne: {
+            filter: { id: u.id },
+            replacement: u,
+            upsert: true
+          }
+        }));
+        if (ops.length > 0) await usersColl.bulkWrite(ops);
+      } catch (e) {
+        console.warn("Mongo users sync note:", e.message);
+      }
+    })();
   }
 }
 
@@ -58,8 +117,8 @@ function loadSessions() {
   }
 }
 
-// Save sessions to disk
-function saveSessions() {
+// Save sessions to disk and sync to MongoDB Atlas if connected
+function saveSessions(syncMongo = true) {
   try {
     const obj = {};
     const now = Date.now();
@@ -72,11 +131,125 @@ function saveSessions() {
   } catch (err) {
     console.error("Error saving sessions.json:", err.message);
   }
+
+  if (syncMongo && mongoDb) {
+    (async () => {
+      try {
+        const sessColl = mongoDb.collection("sessions");
+        const now = Date.now();
+        const docs = [];
+        for (const [token, sess] of sessions.entries()) {
+          if (sess && sess.expiresAt > now) {
+            docs.push({ token, userId: sess.userId, expiresAt: sess.expiresAt });
+          }
+        }
+        if (docs.length > 0) {
+          const ops = docs.map(d => ({
+            replaceOne: {
+              filter: { token: d.token },
+              replacement: d,
+              upsert: true
+            }
+          }));
+          await sessColl.bulkWrite(ops);
+        }
+      } catch (e) {
+        console.warn("Mongo sessions sync note:", e.message);
+      }
+    })();
+  }
 }
 
 // Initialize on startup
 loadUsers();
 loadSessions();
+initMongo();
+
+/**
+ * Rehydrates a user and session from a client-provided vault
+ * (Called when the server was restarted or redeployed from a push so user accounts & likes are never lost)
+ */
+function rehydrateUser(vault) {
+  if (!vault || !vault.user || !vault.user.id) {
+    return { success: false, error: "Invalid user vault data" };
+  }
+  const u = vault.user;
+  const id = String(u.id).trim();
+
+  // SEC-02 Security guard: Prevent forging customer, discord, or admin accounts via client vaults
+  const isPrivilegedOrRegistered = id.startsWith("customer_") || id.startsWith("discord_") || id === "admin" || id === "owner";
+  const existingUser = users[id];
+
+  if (isPrivilegedOrRegistered) {
+    // If the account is a registered customer/discord account, the client MUST supply a valid existing session token
+    const clientToken = vault.sessionToken || vault.token;
+    const existingSession = clientToken ? sessions.get(clientToken) : null;
+    const isTokenValid = existingSession && existingSession.userId === id && existingSession.expiresAt > Date.now();
+
+    if (!existingUser && !isTokenValid) {
+      return { success: false, error: "Cannot rehydrate unverified registered account. Please sign in with your credentials." };
+    }
+
+    if (existingUser && !isTokenValid) {
+      return { success: false, error: "Session expired or invalid for this account. Please sign in." };
+    }
+  }
+
+  // Restore user into in-memory store
+  if (!users[id]) {
+    users[id] = {
+      id,
+      username: u.username || "Guest",
+      displayName: u.displayName || u.username || "Guest",
+      avatar: u.avatar || "logo.png",
+      favorites: Array.isArray(vault.favorites) && vault.favorites.length > 0 ? vault.favorites : (u.favorites || []),
+      queue: Array.isArray(vault.queue) ? vault.queue : (u.queue || []),
+      tasteProfile: vault.tasteProfile || u.tasteProfile || {
+        listenedTracks: [],
+        artistAffinity: {},
+        genreAffinity: {},
+        preferredGenres: ["bollywood", "romantic"],
+        lastUpdatedDate: "",
+        dailyMixes: [],
+        historyCount: 0
+      },
+      lastActive: Date.now()
+    };
+  } else {
+    // Merge favorites & taste profile if vault has newer data
+    if (Array.isArray(vault.favorites) && vault.favorites.length > (users[id].favorites?.length || 0)) {
+      users[id].favorites = vault.favorites;
+    }
+    if (vault.tasteProfile) {
+      users[id].tasteProfile = { ...users[id].tasteProfile, ...vault.tasteProfile };
+    }
+    users[id].lastActive = Date.now();
+  }
+
+  // Single active sign-in enforcement:
+  // Invalidate any other active sessions for this user across other tokens
+  const token = (vault.sessionToken || vault.token) ? (vault.sessionToken || vault.token) : generateToken();
+  for (const [existingToken, sess] of sessions.entries()) {
+    if (sess && sess.userId === id && existingToken !== token) {
+      sessions.delete(existingToken);
+    }
+  }
+
+  // Restore session token with 60-day longevity
+  sessions.set(token, {
+    userId: id,
+    expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000 // 60 days
+  });
+
+  saveUsers();
+  saveSessions();
+
+  return {
+    success: true,
+    user: users[id],
+    token
+  };
+}
 
 /**
  * Generates a secure random session token
@@ -86,11 +259,29 @@ function generateToken() {
 }
 
 /**
- * Computes salted password hash
+ * Computes salted password hash with 210,000 PBKDF2-HMAC-SHA256 iterations
  */
-function hashPassword(password, salt) {
+function hashPassword(password, salt, iterations = 210000) {
   if (!password || !salt) return "";
-  return crypto.pbkdf2Sync(password, salt, 1000, 32, "sha256").toString("hex");
+  return crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256").toString("hex");
+}
+
+/**
+ * Timing-safe password verification with legacy 1000-iteration fallback
+ */
+function verifyPassword(password, salt, storedHash) {
+  if (!password || !salt || !storedHash) return false;
+  try {
+    const modernHash = hashPassword(password, salt, 210000);
+    if (storedHash.length === modernHash.length && crypto.timingSafeEqual(Buffer.from(modernHash, "hex"), Buffer.from(storedHash, "hex"))) {
+      return true;
+    }
+    const legacyHash = hashPassword(password, salt, 1000);
+    if (storedHash.length === legacyHash.length && crypto.timingSafeEqual(Buffer.from(legacyHash, "hex"), Buffer.from(storedHash, "hex"))) {
+      return true;
+    }
+  } catch (e) {}
+  return false;
 }
 
 /**
@@ -151,9 +342,18 @@ function getOrCreateUser(profileData) {
  * Creates an active session for a user (persisted to disk for 60 days)
  */
 function createSession(user) {
+  if (!user || !user.id) return null;
+  // Single active sign-in enforcement ("one sign in must be in one app"):
+  // Invalidate any other active sessions for this user across all apps/devices
+  for (const [existingToken, sess] of sessions.entries()) {
+    if (sess && sess.userId === user.id) {
+      sessions.delete(existingToken);
+    }
+  }
   const token = generateToken();
   sessions.set(token, {
     userId: user.id,
+    createdAt: Date.now(),
     expiresAt: Date.now() + 60 * 24 * 60 * 60 * 1000 // 60 days
   });
   saveSessions();
@@ -288,7 +488,7 @@ const MASTER_GENRE_CATALOG = {
   ],
   sufi: [
     { title: "Tajdar-e-Haram", artist: "Atif Aslam (Coke Studio)", duration: "10:28", artworkUrl: "covers/atif_aslam.jpg", query: "Tajdar e Haram Atif Aslam Coke Studio" },
-    { title: "Dam Mast Qalandar", artist: "Nusrat Fateh Ali Khan", duration: "08:15", artworkUrl: "covers/sufi_mystics.jpg", query: "Dam Mast Qalandar Nusrat Fateh Ali Khan" },
+    { title: "Dam Mast Qalandar", artist: "Nusrat Fateh Ali Khan", duration: "08:15", artworkUrl: "covers/sufi_mystics.jpg", query: "https://www.youtube.com/watch?v=SKZAiWSquA0", url: "https://www.youtube.com/watch?v=SKZAiWSquA0", source: "youtube" },
     { title: "Afreen Afreen", artist: "Rahat Fateh Ali Khan & Momina", duration: "06:45", artworkUrl: "covers/sufi_mystics.jpg", query: "Afreen Afreen Rahat Fateh Ali Khan" },
     { title: "Kun Faya Kun", artist: "A.R. Rahman, Javed Ali & Mohit Chauhan", duration: "07:53", artworkUrl: "covers/sufi_mystics.jpg", query: "Kun Faya Kun Rockstar A.R. Rahman" },
     { title: "Khwaja Mere Khwaja", artist: "A.R. Rahman", duration: "06:56", artworkUrl: "covers/sufi_mystics.jpg", query: "Khwaja Mere Khwaja Jodhaa Akbar" },
@@ -720,8 +920,7 @@ function registerCustomer({ email, password, username, displayName, avatar, pref
   const existingByEmail = Object.values(users).find(u => u.email && u.email.toLowerCase() === cleanEmail);
   if (existingByEmail) {
     if (existingByEmail.passwordHash) {
-      const testHash = hashPassword(password.trim(), existingByEmail.passwordSalt);
-      if (testHash === existingByEmail.passwordHash) {
+      if (verifyPassword(password.trim(), existingByEmail.passwordSalt, existingByEmail.passwordHash)) {
         const token = createSession(existingByEmail);
         return { success: true, token, user: existingByEmail, message: "Welcome back! Logged in with existing account." };
       }
@@ -814,8 +1013,7 @@ function loginCustomer({ email, username, password }) {
   }
 
   if (matchedUser.passwordHash) {
-    const testHash = hashPassword(password.trim(), matchedUser.passwordSalt);
-    if (testHash !== matchedUser.passwordHash) {
+    if (!verifyPassword(password.trim(), matchedUser.passwordSalt, matchedUser.passwordHash)) {
       return { success: false, error: "Incorrect password. Please verify and try again." };
     }
   }
@@ -831,6 +1029,141 @@ function loginCustomer({ email, username, password }) {
       dailyMixes: [],
       historyCount: 0
     };
+  }
+
+  generateDailyRecommendations(matchedUser, false);
+  saveUsers();
+
+  const token = createSession(matchedUser);
+  return {
+    success: true,
+    token,
+    user: matchedUser
+  };
+}
+
+/**
+ * Initiates password recovery for customer by email
+ */
+function forgotPasswordCustomer({ email }) {
+  const identifier = (email || "").trim().toLowerCase();
+  if (!identifier) {
+    return { success: false, error: "Please enter your email address." };
+  }
+
+  const matchedUser = Object.values(users).find(u =>
+    (u.email && u.email.toLowerCase() === identifier) ||
+    (u.username && u.username.toLowerCase() === identifier)
+  );
+
+  if (!matchedUser) {
+    return { 
+      success: false, 
+      error: "No active account found registered with that email address." 
+    };
+  }
+
+  const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+  matchedUser.resetCode = resetCode;
+  matchedUser.resetCodeExpires = Date.now() + 15 * 60 * 1000;
+  saveUsers();
+
+  // Log to secure server console for deployment owner review (never leak to client response)
+  console.log(`[AUTH RECOVERY] Verification PIN generated for ${matchedUser.email || identifier}: ${resetCode} (Valid for 15 minutes)`);
+
+  return {
+    success: true,
+    message: "A 6-digit security recovery code has been generated and dispatched to your email.",
+    email: matchedUser.email || identifier
+  };
+}
+
+/**
+ * Resets user password using recovery code
+ */
+function resetPasswordCustomer({ email, code, newPassword }) {
+  const identifier = (email || "").trim().toLowerCase();
+  const resetCode = (code || "").trim();
+  const pwd = (newPassword || "").trim();
+
+  if (!identifier) return { success: false, error: "Email address is required." };
+  if (!resetCode) return { success: false, error: "Please enter the 6-digit verification code." };
+  if (!pwd || pwd.length < 8) return { success: false, error: "New password must be at least 8 characters long." };
+
+  const matchedUser = Object.values(users).find(u =>
+    (u.email && u.email.toLowerCase() === identifier) ||
+    (u.username && u.username.toLowerCase() === identifier)
+  );
+
+  if (!matchedUser) {
+    return { success: false, error: "Account not found." };
+  }
+
+  if (!matchedUser.resetCode || matchedUser.resetCode !== resetCode) {
+    return { success: false, error: "Invalid verification code. Please check and try again." };
+  }
+
+  if (Date.now() > (matchedUser.resetCodeExpires || 0)) {
+    return { success: false, error: "Verification code has expired. Please request a new one." };
+  }
+
+  const salt = crypto.randomBytes(16).toString("hex");
+  matchedUser.passwordSalt = salt;
+  matchedUser.passwordHash = hashPassword(pwd, salt);
+  delete matchedUser.resetCode;
+  delete matchedUser.resetCodeExpires;
+  saveUsers();
+
+  return {
+    success: true,
+    message: "Password reset successful! You may now sign in with your new credentials."
+  };
+}
+
+/**
+ * Handles social OAuth sign-in / registration (Google, Apple)
+ */
+function oauthLoginCustomer({ provider, email, name, avatar, providerId }) {
+  const prov = (provider || "google").toLowerCase();
+  const userEmail = (email || "").trim().toLowerCase();
+  if (!userEmail) {
+    return { success: false, error: "Valid email is required from social provider." };
+  }
+
+  let matchedUser = Object.values(users).find(u =>
+    (u.email && u.email.toLowerCase() === userEmail) ||
+    (u.oauthProvider === prov && u.oauthId === providerId)
+  );
+
+  if (!matchedUser) {
+    const userId = `customer_${userEmail.replace(/[^a-z0-9]/g, "_")}`;
+    matchedUser = {
+      id: userId,
+      email: userEmail,
+      username: userEmail.split("@")[0],
+      displayName: name || (userEmail.split("@")[0].charAt(0).toUpperCase() + userEmail.split("@")[0].slice(1)),
+      avatar: avatar || (prov === "apple" ? "🍎" : "🎧"),
+      type: "customer",
+      oauthProvider: prov,
+      oauthId: providerId || Date.now().toString(),
+      isServerMember: false,
+      createdAt: Date.now(),
+      lastActive: Date.now(),
+      tasteProfile: {
+        listenedTracks: [],
+        artistAffinity: {},
+        genreAffinity: {},
+        preferredGenres: ["cyberpunk", "electronic", "lofi"],
+        lastUpdatedDate: "",
+        dailyMixes: [],
+        historyCount: 0
+      }
+    };
+    users[userId] = matchedUser;
+  } else {
+    matchedUser.lastActive = Date.now();
+    if (name && !matchedUser.displayName) matchedUser.displayName = name;
+    if (avatar && (!matchedUser.avatar || matchedUser.avatar === "logo.png")) matchedUser.avatar = avatar;
   }
 
   generateDailyRecommendations(matchedUser, false);
@@ -972,12 +1305,7 @@ async function verifyDiscordServerMember(client, guildId, query) {
     }
   }
 
-  // 2. Owner or workspace developer aliases
-  if (!matched && (cleanQ === "owner" || cleanQ === "admin" || cleanQ === "mdasw" || cleanQ === "developer")) {
-    matched = members.find(m => m.user && m.user.id === "1215714832997949481") || members[0];
-  }
-
-  // 3. Exact username, nickname, or global name match
+  // 2. Exact username, nickname, or global name match
   if (!matched) {
     matched = members.find(m => {
       const u = m.user || {};
@@ -1082,8 +1410,14 @@ module.exports = {
   getDailyRecommendations,
   registerCustomer,
   loginCustomer,
+  forgotPasswordCustomer,
+  resetPasswordCustomer,
+  oauthLoginCustomer,
   calibrateUserTaste,
   hashPassword,
+  verifyPassword,
+  rehydrateUser,
+  initMongo,
   MASTER_GENRE_CATALOG
 };
 

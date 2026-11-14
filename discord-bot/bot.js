@@ -84,17 +84,26 @@ async function searchYouTubeMulti(query, limit = 20) {
 
   // Fast path 1: Lavalink REST search (ultra-fast, ~900ms, no channel clutter)
   try {
-    const protocol = process.env.LAVALINK_SECURE === "true" ? "https" : "http";
-    const lHost = process.env.LAVALINK_HOST || "127.0.0.1";
-    const lPort = process.env.LAVALINK_PORT || "2334";
+    const lavalinkUrl = process.env.LAVALINK_URL || `http://${process.env.LAVALINK_HOST || "lavalink.jirayu.net"}:${process.env.LAVALINK_PORT || "13592"}`;
     const lAuth = process.env.LAVALINK_AUTH || "youshallnotpass";
-    const res = await fetch(`${protocol}://${lHost}:${lPort}/v4/loadtracks?identifier=ytsearch:${encodeURIComponent(query)}`, {
+    const isDirectUrl = typeof query === "string" && (query.startsWith("http://") || query.startsWith("https://"));
+    const identifier = isDirectUrl ? encodeURIComponent(query) : `ytsearch:${encodeURIComponent(query)}`;
+
+    const res = await fetch(`${lavalinkUrl}/v4/loadtracks?identifier=${identifier}`, {
       headers: { Authorization: lAuth },
-      signal: AbortSignal.timeout(6000)
+      signal: AbortSignal.timeout(4000)
     });
     const d = await res.json();
-    const tracks = d.data?.length ? d.data : (d.data?.tracks || []);
-    if (Array.isArray(tracks) && tracks.length > 0) {
+    let tracks = [];
+    if (Array.isArray(d.data)) {
+      tracks = d.data;
+    } else if (d.data?.tracks && Array.isArray(d.data.tracks)) {
+      tracks = d.data.tracks;
+    } else if (d.data?.info) {
+      tracks = [d.data];
+    }
+
+    if (tracks.length > 0) {
       const results = tracks
         .filter(t => t && t.info && t.info.title)
         .map(t => ({
@@ -411,41 +420,51 @@ function ensureYtDlpBinaryBot() {
   }
   if (isDownloadingBinaryBot) return null;
   isDownloadingBinaryBot = true;
-  console.log(`[YtDlp] Binary missing in bot directory, downloading standalone ${binaryName} on-demand...`);
-  try {
-    if (process.platform === "win32") {
-      execSync(`powershell -Command "Invoke-WebRequest -Uri 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile '${localBinary}'"`, { timeout: 60000 });
-    } else {
-      execSync(`curl -L -f --retry 3 -s https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o "${localBinary}" && chmod 755 "${localBinary}"`, { timeout: 60000 });
-    }
-    if (fs.existsSync(localBinary)) {
-      console.log(`✅ [YtDlp] Standalone ${binaryName} ready in bot directory (${(fs.statSync(localBinary).size / 1024 / 1024).toFixed(1)}MB).`);
-      return localBinary;
-    }
-  } catch (err) {
-    console.warn("[YtDlp] Bot on-demand download note:", err.message);
-  } finally {
+  console.log(`[YtDlp] Binary missing in bot directory, downloading standalone ${binaryName} on-demand (non-blocking)...`);
+
+  const downloadUrl = process.platform === "win32"
+    ? "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+    : "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp";
+
+  const { spawn } = require("child_process");
+  const child = process.platform === "win32"
+    ? spawn("powershell", ["-Command", `Invoke-WebRequest -Uri '${downloadUrl}' -OutFile '${localBinary}'`], { stdio: "ignore" })
+    : spawn("curl", ["-L", "-f", "--retry", "3", "-s", downloadUrl, "-o", localBinary], { stdio: "ignore" });
+
+  child.on("close", (code) => {
     isDownloadingBinaryBot = false;
-  }
+    if (code === 0 && fs.existsSync(localBinary)) {
+      try { fs.chmodSync(localBinary, 0o755); } catch (_) {}
+      console.log(`✅ [YtDlp] Standalone ${binaryName} ready in bot directory (${(fs.statSync(localBinary).size / 1024 / 1024).toFixed(1)}MB).`);
+    } else {
+      console.warn(`[YtDlp] On-demand download exited with code ${code}`);
+    }
+  });
+
   return null;
 }
 setTimeout(ensureYtDlpBinaryBot, 200);
 
 function executeYtDlp(args, options, callback) {
   const runArgs = [...args];
+  const runOptions = { ...(options || {}) };
+  if (!runOptions.signal || typeof runOptions.signal !== "object" || typeof runOptions.signal.aborted !== "boolean") {
+    delete runOptions.signal;
+  }
+
   if (!runArgs.includes("--js-runtimes")) {
     runArgs.unshift("--js-runtimes", "node");
   }
 
   const tryPythonAndSystem = (prevErr) => {
     const pythonCmd = process.env.PYTHON_PATH || (process.platform === "win32" ? "python" : "python3");
-    execFile(pythonCmd, ["-m", "yt_dlp", ...runArgs], options, (err, stdout, stderr) => {
-      if (options?.signal?.aborted || err?.name === "AbortError") {
+    execFile(pythonCmd, ["-m", "yt_dlp", ...runArgs], runOptions, (err, stdout, stderr) => {
+      if (runOptions?.signal?.aborted || err?.name === "AbortError") {
         return callback(new Error("Request aborted"), "", "");
       }
       if (err) {
-        return execFile("yt-dlp", runArgs, options, (err2, stdout2, stderr2) => {
-          if (options?.signal?.aborted || err2?.name === "AbortError") {
+        return execFile("yt-dlp", runArgs, runOptions, (err2, stdout2, stderr2) => {
+          if (runOptions?.signal?.aborted || err2?.name === "AbortError") {
             return callback(new Error("Request aborted"), "", "");
           }
           callback(err2 || err || prevErr, stdout2 || stdout, stderr2 || stderr);
@@ -462,8 +481,8 @@ function executeYtDlp(args, options, callback) {
   }
 
   if (fs.existsSync(localBinary)) {
-    return execFile(localBinary, runArgs, options, (err, stdout, stderr) => {
-      if (options?.signal?.aborted || err?.name === "AbortError") {
+    return execFile(localBinary, runArgs, runOptions, (err, stdout, stderr) => {
+      if (runOptions?.signal?.aborted || err?.name === "AbortError") {
         return callback(new Error("Request aborted"), "", "");
       }
       if (err) {
@@ -1023,12 +1042,16 @@ function buildLavalinkNodes() {
     secure: false
   };
 
-  if (isCloud) {
-    nodes.push(cloudNode);
-    nodes.push(localNode);
-  } else {
-    nodes.push(localNode);
-    nodes.push(cloudNode);
+  // Only add fallback nodes if no env-configured node was provided
+  const hasEnvNode = nodes.length > 0;
+  if (!hasEnvNode) {
+    if (isCloud) {
+      nodes.push(cloudNode);
+      nodes.push(localNode);
+    } else {
+      nodes.push(localNode);
+      nodes.push(cloudNode);
+    }
   }
 
   return nodes;
@@ -1729,8 +1752,15 @@ async function resolveLavalinkTrack(player, query, requester, mode = "filterless
 
   // 1. Direct URL (YouTube, SoundCloud, direct MP3/M4A)
   if (isUrl) {
+    let cleanUrl = target;
+    const vMatch = target.match(/[?&]v=([a-zA-Z0-9_-]{11})/i) ||
+                   target.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i) ||
+                   target.match(/\/shorts\/([a-zA-Z0-9_-]{11})/i);
+    if (vMatch && vMatch[1]) {
+      cleanUrl = `https://www.youtube.com/watch?v=${vMatch[1]}`;
+    }
     try {
-      const res = await player.search({ query: target }, requester);
+      const res = await player.search({ query: cleanUrl }, requester);
       if (res?.tracks?.length) {
         if (mode === "filterless") return res.tracks[0];
         const match = res.tracks.find(t => validateByFilterMode(mode, t).allowed);
@@ -1741,7 +1771,17 @@ async function resolveLavalinkTrack(player, query, requester, mode = "filterless
     }
   }
 
-  // 2. Native YouTube search via youtube-plugin (Primary, zero 403, crystal-clear audio in Discord Voice)
+  // 2. High-Fidelity YouTube Music studio search (Primary for music tracks)
+  try {
+    const resYtm = await player.search({ query: `ytmsearch:${target}` }, requester);
+    if (resYtm?.tracks?.length) {
+      if (mode === "filterless") return resYtm.tracks[0];
+      const match = resYtm.tracks.find(t => validateByFilterMode(mode, t).allowed);
+      if (match) return match;
+    }
+  } catch (ytmErr) {}
+
+  // 3. Fallback: Native YouTube search
   try {
     const resYt = await player.search({ query: `ytsearch:${target}` }, requester);
     if (resYt?.tracks?.length) {
@@ -1752,16 +1792,6 @@ async function resolveLavalinkTrack(player, query, requester, mode = "filterless
   } catch (ytErr) {
     console.warn("ytsearch Lavalink notice:", ytErr.message);
   }
-
-  // 3. Fallback: YouTube Music
-  try {
-    const resYtm = await player.search({ query: `ytmsearch:${target}` }, requester);
-    if (resYtm?.tracks?.length) {
-      if (mode === "filterless") return resYtm.tracks[0];
-      const match = resYtm.tracks.find(t => validateByFilterMode(mode, t).allowed);
-      if (match) return match;
-    }
-  } catch (ytmErr) {}
 
   // 4. Fallback: SoundCloud
   try {
@@ -1810,7 +1840,8 @@ async function playSurahDirect(player, surahNum, requester) {
 
 lavalink.nodeManager.on("connect", async (node) => {
   console.log("🎵 Lavalink connected to node!");
-  const guild = client.guilds.cache.get("1553640111047180448");
+  const primaryGuildId = process.env.GUILD_ID || "1553640111047180448";
+  const guild = client.guilds.cache.get(primaryGuildId) || client.guilds.cache.first();
   if (!guild) return;
 
   const announceId = getAnnouncementChannelId(guild.id);
@@ -1819,10 +1850,7 @@ lavalink.nodeManager.on("connect", async (node) => {
     textChannel.send(createControlPanel()).catch(() => {});
   }
 
-  let vs = guild.voiceStates.cache.get("1215714832997949481");
-  if (!vs || !vs.channelId) {
-    vs = guild.voiceStates.cache.find(v => v.channelId);
-  }
+  let vs = guild.voiceStates.cache.find(v => v.channelId && !v.member?.user?.bot) || guild.voiceStates.cache.find(v => v.channelId);
 
   if (!vs || !vs.channelId) {
     console.log("No user in voice channel right now.");
@@ -1898,6 +1926,7 @@ client.on("interactionCreate", async (interaction) => {
 
 client.on("messageCreate", async (message) => {
   if (message.author.bot || !message.guild) return;
+  console.log(`📨 Message from ${message.author.tag} in #${message.channel.name} (${message.guild.name}): "${message.content}"`);
 
   const prefix = "!";
   let command = "";
@@ -3083,6 +3112,23 @@ const webServer = http.createServer(async (req, res) => {
   if (pathname.length > 1 && pathname.endsWith("/")) {
     pathname = pathname.replace(/\/+$/, "");
   }
+  // Lightweight Keep-Alive / Health Endpoint (For Render Cron & Uptime Monitors)
+  if (pathname === "/api/health" || pathname === "/health" || pathname === "/ping" || pathname === "/api/ping") {
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store, no-cache, max-age=0"
+    });
+    return res.end(JSON.stringify({
+      status: "ok",
+      service: "track-finder-bot",
+      botOnline: Boolean(client?.isReady?.()),
+      guilds: client?.guilds?.cache?.size || 0,
+      uptime: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString()
+    }));
+  }
+
   // Android APK Download Link & Info Endpoint
   if (pathname === "/api/apk-link") {
     const apkUrl = (process.env.APK_DOWNLOAD_URL || "").trim();
@@ -3415,7 +3461,7 @@ const webServer = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ success: false, error: "Please provide a Discord User ID or Username" }));
         }
 
-        const GUILD_ID = "1553640111047180448";
+        const GUILD_ID = process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
         const result = await userStore.verifyDiscordServerMember(client, GUILD_ID, query);
         if (result.isMember) {
           res.writeHead(200, {
@@ -3447,25 +3493,41 @@ const webServer = http.createServer(async (req, res) => {
 
   // Get Discord Server Members List for Quick Login
   if (pathname === "/api/auth/server-members" && req.method === "GET") {
-    const GUILD_ID = "1553640111047180448";
+    const GUILD_ID = process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
     const members = await userStore.getServerMembers(GUILD_ID);
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
     return res.end(JSON.stringify({ success: true, count: members.length, members }));
   }
 
-  // Discord OAuth2 Redirect
+  // Discord OAuth2 Redirect (with CSRF State protection)
   if (pathname === "/auth/discord") {
     const origin = `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host || "localhost:3050"}`;
     const redirectUri = `${origin}/auth/discord/callback`;
     const clientId = process.env.CLIENT_ID || "1559615126406168646";
-    const discordAuthUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify%20guilds`;
-    res.writeHead(302, { "Location": discordAuthUrl });
+    const cryptoMod = require("crypto");
+    const oauthState = cryptoMod.randomBytes(16).toString("hex");
+    const discordAuthUrl = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify%20guilds&state=${encodeURIComponent(oauthState)}`;
+    res.writeHead(302, {
+      "Location": discordAuthUrl,
+      "Set-Cookie": `ahm_oauth_state=${oauthState}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`
+    });
     return res.end();
   }
 
-  // Discord OAuth2 Callback
+  // Discord OAuth2 Callback (validating state)
   if (pathname === "/auth/discord/callback") {
     const code = parsedUrl.searchParams.get("code");
+    const state = parsedUrl.searchParams.get("state");
+    const cookieHeader = req.headers["cookie"] || "";
+    const stateMatch = cookieHeader.match(/ahm_oauth_state=([^;]+)/);
+    const expectedState = stateMatch ? stateMatch[1] : null;
+
+    if (!state || !expectedState || state !== expectedState) {
+      console.warn("[OAuth] CSRF state mismatch or expired state in Discord OAuth callback.");
+      res.writeHead(302, { "Location": "/discord?error=invalid_oauth_state" });
+      return res.end();
+    }
+
     const clientSecret = process.env.CLIENT_SECRET;
     const clientId = process.env.CLIENT_ID || "1559615126406168646";
     const origin = `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host || "localhost:3050"}`;
@@ -3490,7 +3552,7 @@ const webServer = http.createServer(async (req, res) => {
             headers: { Authorization: `Bearer ${tokenData.access_token}` }
           });
           const discordUser = await userRes.json();
-          const GUILD_ID = "1553640111047180448";
+          const GUILD_ID = process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
           const guild = client.guilds.cache.get(GUILD_ID);
           const member = guild ? await guild.members.fetch(discordUser.id).catch(() => null) : null;
 
@@ -3901,6 +3963,57 @@ const webServer = http.createServer(async (req, res) => {
     }
   }
 
+function isAllowedAudioUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+
+    const hostname = parsed.hostname.toLowerCase();
+
+    // SEC-03: Block SSRF vectors: loopback, cloud metadata (169.254), and private internal networks
+    if (
+      hostname === "localhost" ||
+      hostname === "0.0.0.0" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") ||
+      hostname.endsWith(".internal") ||
+      hostname.startsWith("127.") ||
+      hostname.startsWith("169.254.") ||
+      hostname.startsWith("10.") ||
+      hostname.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(hostname) ||
+      hostname === "[::1]" ||
+      hostname.startsWith("[fe80:") ||
+      hostname.startsWith("[fc00:")
+    ) {
+      return false;
+    }
+
+    const trustedDomains = [
+      "googlevideo.com",
+      "youtube.com",
+      "youtu.be",
+      "googleusercontent.com",
+      "saavncdn.com",
+      "jiosaavn.com",
+      "jio.com",
+      "quranicaudio.com",
+      "sndcdn.com",
+      "soundcloud.com",
+      "scdn.co",
+      "spotifycdn.com"
+    ];
+
+    const isTrusted = trustedDomains.some(d => hostname === d || hostname.endsWith(`.${d}`));
+    if (isTrusted) return true;
+
+    const pathLower = parsed.pathname.toLowerCase();
+    return /\.(mp3|m4a|mp4|aac|ogg|opus|webm|wav|flac)($|\?)/i.test(pathLower);
+  } catch (e) {
+    return false;
+  }
+}
+
   // Direct Audio Stream Proxy (Supports independent streaming for Browser, App, and Discord Bot)
   if (pathname === "/api/stream-audio") {
     const targetChannel = parsedUrl.searchParams.get("channel") || "bot";
@@ -3914,7 +4027,7 @@ const webServer = http.createServer(async (req, res) => {
     } else if (targetChannel === "app") {
       uri = systemChannels.app.current?.streamUrl || systemChannels.app.current?.rawStreamUrl || systemChannels.app.current?.url;
     } else {
-      const guildId = "1553640111047180448";
+      const guildId = process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
       const player = lavalink.getPlayer(guildId);
       const currentTrack = player?.queue?.current;
       uri = currentTrack?.userData?.streamUrl || currentTrack?.info?.uri;
@@ -3952,6 +4065,12 @@ const webServer = http.createServer(async (req, res) => {
         res.writeHead(502, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
         return res.end(JSON.stringify({ error: "Could not extract playable stream for this YouTube video. It may be restricted or unavailable." }));
       }
+    }
+
+    // SEC-03: Validate URL against SSRF policy before connecting
+    if (!isAllowedAudioUrl(uri)) {
+      res.writeHead(403, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+      return res.end(JSON.stringify({ error: "Access to the requested media host is restricted for security." }));
     }
 
     try {
@@ -4064,7 +4183,7 @@ const webServer = http.createServer(async (req, res) => {
   // Real-time State Endpoint with Multi-Server Channel Registry & 3 System Channels
   if (pathname === "/api/state") {
     const { servers, flatChannels } = getAllGuildServersWithChannels();
-    const primaryGuildId = "1553640111047180448";
+    const primaryGuildId = process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
     const guildObj = client.guilds.cache.get(primaryGuildId) || client.guilds.cache.first();
     const activeGuildId = guildObj?.id || primaryGuildId;
     const player = lavalink.getPlayer(activeGuildId);
@@ -4261,15 +4380,20 @@ const webServer = http.createServer(async (req, res) => {
           }));
         }
 
-        const guild = client.guilds.cache.get("1553640111047180448");
+        const targetGuildId = parsed.guildId || process.env.GUILD_ID || client.guilds.cache.first()?.id || "1553640111047180448";
+        const guild = client.guilds.cache.get(targetGuildId) || client.guilds.cache.first();
         if (!guild) {
           res.writeHead(500, { "Content-Type": "application/json" });
-          return res.end(JSON.stringify({ error: "Guild not found" }));
+          return res.end(JSON.stringify({ error: "No active Discord server found for the bot." }));
         }
 
         let vs = guild.voiceStates.cache.find(v => v.channelId);
         const defaultVoice = guild.channels.cache.find(c => c.isVoiceBased?.() || c.type === 2);
-        const vcId = vs?.channelId || defaultVoice?.id || "1558166090025013329";
+        const vcId = vs?.channelId || defaultVoice?.id;
+        if (!vcId) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          return res.end(JSON.stringify({ error: "No voice channel found. Please join a voice channel in your Discord server first." }));
+        }
         const announceId = getAnnouncementChannelId(guild.id);
         const player = await getOrCreatePlayer(guild, vcId, announceId);
 
@@ -4577,31 +4701,37 @@ const webServer = http.createServer(async (req, res) => {
   });
 });
 
+let currentBotPort = parseInt(process.env.PORT || process.env.BOT_PORT || "3051", 10);
+if (!process.env.PORT && !process.env.BOT_PORT) {
+  currentBotPort = 3051;
+}
+
 webServer.on("error", (err) => {
   if (err.code === "EADDRINUSE") {
-    console.log("⚡ Standalone Web & Mobile Audio Engine is active on port 3050. Discord bot running in dedicated Voice Mode.");
+    if (currentBotPort === 3050) {
+      console.log("⚡ Port 3050 in use by Web App. Switching Discord Bot Relay to dedicated port 3051...");
+      currentBotPort = 3051;
+      webServer.listen(currentBotPort, "0.0.0.0", () => {
+        console.log(`🌐 Spy Sec Music Discord Bot Relay live on port ${currentBotPort}`);
+      });
+    } else {
+      console.warn(`⚠️ [Bot Web Server] Port ${currentBotPort} in use. Running bot headlessly in background.`);
+    }
   } else {
     console.error("Web server error:", err.message);
   }
 });
 
-const BOT_PORT = parseInt(process.env.PORT || process.env.BOT_PORT || "3050", 10);
-webServer.listen(BOT_PORT, "0.0.0.0", () => {
-  console.log(`🌐 Spy Sec Music Web Player live on port ${BOT_PORT}`);
-});
-webServer.on("error", (err) => {
-  if (err.code === "EADDRINUSE") {
-    console.warn(`⚠️ [Bot Web Server] Port ${BOT_PORT} in use. Running bot headlessly in background.`);
-  } else {
-    console.error("Web server error:", err.message);
-  }
+webServer.listen(currentBotPort, "0.0.0.0", () => {
+  console.log(`🌐 Spy Sec Music Discord Bot Relay live on port ${currentBotPort}`);
 });
 
 client.once("ready", async () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
   loadStoredAnnouncements();
   channelsVersion = Date.now();
-  console.log(`🌐 Bot active across ${client.guilds.cache.size} server(s). Channel registry initialized.`);
+  console.log(`🌐 Bot active across ${client.guilds.cache.size} server(s):`);
+  client.guilds.cache.forEach(g => console.log(`   - Server: "${g.name}" (ID: ${g.id})`));
   await lavalink.init({ id: client.user.id, username: client.user.username });
 });
 
