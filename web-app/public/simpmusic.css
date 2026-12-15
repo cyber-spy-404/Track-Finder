@@ -469,3 +469,47 @@ a.drawer-item[href="/discord"],
   color: #061018;
   border-color: var(--simpmusic-seed);
 }
+
+/* Reduced & tighter tap ripple effect area */
+.click-ripple {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.click-ripple-ring {
+  border-width: 1px !important;
+  animation-duration: 240ms !important;
+  opacity: 0.55;
+}
+
+.click-ripple-core {
+  inset: 3px !important;
+  animation-duration: 220ms !important;
+  opacity: 0.45;
+}
+
+.click-spark {
+  display: none !important;
+}
+
+@keyframes clickRippleExpand {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes clickCoreExpand {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}

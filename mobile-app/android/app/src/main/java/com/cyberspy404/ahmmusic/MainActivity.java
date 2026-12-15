@@ -354,6 +354,14 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void updateCoverBitmap(String coverUrl, String base64DataUrl) {
+            MediaPlaybackService service = MediaPlaybackService.getInstance();
+            if (service != null && base64DataUrl != null && !base64DataUrl.isEmpty()) {
+                service.updateCoverBitmapBase64(coverUrl, base64DataUrl);
+            }
+        }
+
+        @JavascriptInterface
         public void setBuffering(boolean isBuffering) {
             MediaPlaybackService service = MediaPlaybackService.getInstance();
             if (service != null) {

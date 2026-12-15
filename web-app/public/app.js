@@ -729,6 +729,51 @@ function getTrackArtwork(track) {
 
   return art || "logo.png";
 }
+
+const _pushedCoverBitmaps = new Set();
+const _inFlightCoverBitmaps = new Set();
+async function pushCoverBitmapToAndroid(rawArtUrl) {
+  if (!window.AndroidAudioBridge || typeof window.AndroidAudioBridge.updateCoverBitmap !== "function") return;
+  if (!rawArtUrl || typeof rawArtUrl !== "string") return;
+  let normUrl = rawArtUrl.trim();
+  if (!normUrl || normUrl.includes("logo.png")) return;
+  if (normUrl.startsWith("http://")) normUrl = "https://" + normUrl.slice(7);
+  if (!normUrl.startsWith("https://")) return;
+  if (_pushedCoverBitmaps.has(normUrl) || _inFlightCoverBitmaps.has(normUrl)) return;
+
+  _inFlightCoverBitmaps.add(normUrl);
+  try {
+    const res = await _nativeFetch(normUrl, { mode: "cors" });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    let bitmapOrImg = null;
+    if (typeof createImageBitmap === "function") {
+      bitmapOrImg = await createImageBitmap(blob);
+    }
+    if (bitmapOrImg) {
+      const size = 256;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmapOrImg, 0, 0, size, size);
+      if (typeof bitmapOrImg.close === "function") bitmapOrImg.close();
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      if (dataUrl && dataUrl.startsWith("data:image/")) {
+        window.AndroidAudioBridge.updateCoverBitmap(normUrl, dataUrl);
+        _pushedCoverBitmaps.add(normUrl);
+        if (_pushedCoverBitmaps.size > 30) {
+          const first = _pushedCoverBitmaps.values().next().value;
+          _pushedCoverBitmaps.delete(first);
+        }
+      }
+    }
+  } catch (_) {
+    // Fallback handled natively by MediaPlaybackService HttpURLConnection
+  } finally {
+    _inFlightCoverBitmaps.delete(normUrl);
+  }
+}
 function extractYouTubeVideoId(track) {
   if (!track) return null;
   const rawSources = [
@@ -1160,6 +1205,7 @@ const BrowserPlayer = {
     if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.updateMediaState === "function") {
       try {
         window.AndroidAudioBridge.updateMediaState(title, artist, album, fullArtUrl, dur || 0, cur, isPlaying, isBuffering);
+        pushCoverBitmapToAndroid(fullArtUrl);
       } catch (err) {
         console.warn("[AndroidAudioBridge] Sync error:", err);
       }
@@ -9720,11 +9766,11 @@ function initMouseClickEffect() {
     core.className = "click-ripple-core";
     ripple.appendChild(core);
 
-    // Spawn 4 delicate micro-sparks radiating outwards
+    // Spawn 4 compact micro-sparks with tighter radius
     const sparkCount = 4;
     for (let i = 0; i < sparkCount; i++) {
-      const angle = (i * (360 / sparkCount) + (Math.random() * 25 - 12)) * (Math.PI / 180);
-      const distance = 18 + Math.random() * 14;
+      const angle = (i * (360 / sparkCount) + (Math.random() * 20 - 10)) * (Math.PI / 180);
+      const distance = 6 + Math.random() * 5;
       const tx = Math.cos(angle) * distance;
       const ty = Math.sin(angle) * distance;
 

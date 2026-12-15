@@ -26,6 +26,8 @@ import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
+import android.util.Base64;
+import android.util.Log;
 import android.util.LruCache;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -94,7 +96,8 @@ public class MediaPlaybackService extends Service {
     private String lastCoverLoaded = "";
     private String inFlightCoverUrl = "";
     private long coverLoadSequence = 0;
-    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+    private long lastCoverAttemptAt = 0L;
+    private final ExecutorService imageExecutor = Executors.newFixedThreadPool(3);
     private PowerManager.WakeLock wakeLock;
 
     public static MediaPlaybackService getInstance() {
@@ -331,6 +334,13 @@ public class MediaPlaybackService extends Service {
                 cachedCoverBitmap = hit;
                 lastCoverLoaded = (hit != null) ? normCover : "";
                 if (hit == null && !normCover.isEmpty()) {
+                    lastCoverAttemptAt = SystemClock.elapsedRealtime();
+                    loadCoverBitmap(normCover);
+                }
+            } else if (cachedCoverBitmap == null && !normCover.isEmpty() && !normCover.equals(inFlightCoverUrl)) {
+                long now = SystemClock.elapsedRealtime();
+                if (now - lastCoverAttemptAt > 3500L) {
+                    lastCoverAttemptAt = now;
                     loadCoverBitmap(normCover);
                 }
             } else if (titleChanged && normCover.isEmpty()) {
@@ -388,6 +398,13 @@ public class MediaPlaybackService extends Service {
             cachedCoverBitmap = hit;
             lastCoverLoaded = (hit != null) ? normCover : "";
             if (hit == null && !normCover.isEmpty()) {
+                lastCoverAttemptAt = SystemClock.elapsedRealtime();
+                loadCoverBitmap(normCover);
+            }
+        } else if (cachedCoverBitmap == null && !normCover.isEmpty() && !normCover.equals(inFlightCoverUrl)) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastCoverAttemptAt > 3500L) {
+                lastCoverAttemptAt = now;
                 loadCoverBitmap(normCover);
             }
         } else if (titleChanged && normCover.isEmpty()) {
@@ -409,6 +426,60 @@ public class MediaPlaybackService extends Service {
         if (coverCache.get(normUrl) != null) return;
         if (normUrl.equals(inFlightCoverUrl)) return;
         new Handler(Looper.getMainLooper()).post(() -> loadCoverBitmap(normUrl));
+    }
+
+    public void updateCoverBitmapBase64(String rawCoverUrl, String dataUrl) {
+        if (dataUrl == null || dataUrl.isEmpty()) return;
+        final String normUrl = normalizeArtworkUrl(rawCoverUrl);
+        imageExecutor.execute(() -> {
+            try {
+                String b64 = dataUrl;
+                int commaIdx = b64.indexOf(',');
+                if (commaIdx >= 0) {
+                    b64 = b64.substring(commaIdx + 1);
+                }
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                if (bytes.length > 0) {
+                    Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    if (decoded != null) {
+                        final Bitmap bmp = scaleCoverBitmap(decoded);
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            if (!normUrl.isEmpty()) {
+                                coverCache.put(normUrl, bmp);
+                            }
+                            if (normUrl.isEmpty() || normUrl.equals(normalizeArtworkUrl(currentCover))) {
+                                cachedCoverBitmap = bmp;
+                                lastCoverLoaded = normUrl;
+                                inFlightCoverUrl = "";
+                                publishPlaybackState();
+                            }
+                        });
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w("MediaPlaybackService", "Base64 cover decode failed", t);
+            }
+        });
+    }
+
+    private Bitmap scaleCoverBitmap(Bitmap bmp) {
+        if (bmp == null) return null;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        int maxDim = Math.max(w, h);
+        if (maxDim > 720) {
+            float ratio = 720f / maxDim;
+            int newW = Math.max(1, Math.round(w * ratio));
+            int newH = Math.max(1, Math.round(h * ratio));
+            try {
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, newW, newH, true);
+                if (scaled != bmp) {
+                    bmp.recycle();
+                    return scaled;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return bmp;
     }
 
     private void loadCoverBitmap(String coverUrl) {
@@ -453,6 +524,7 @@ public class MediaPlaybackService extends Service {
                         connection.setReadTimeout(6000);
                         connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
                         connection.setRequestProperty("Accept", "image/webp,image/png,image/jpeg,image/*,*/*;q=0.8");
+                        connection.setRequestProperty("Accept-Encoding", "identity");
                         connection.setInstanceFollowRedirects(true);
                         connection.connect();
 
@@ -478,18 +550,27 @@ public class MediaPlaybackService extends Service {
                     }
 
                     if (connection != null) {
-                        try (InputStream rawInput = connection.getInputStream();
-                             BufferedInputStream bis = new BufferedInputStream(rawInput);
-                             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-                            byte[] buffer = new byte[8192];
-                            int bytesRead;
-                            while ((bytesRead = bis.read(buffer)) != -1) {
-                                baos.write(buffer, 0, bytesRead);
+                        try {
+                            int code = connection.getResponseCode();
+                            if (code >= 200 && code < 300) {
+                                try (InputStream rawInput = connection.getInputStream();
+                                     BufferedInputStream bis = new BufferedInputStream(rawInput);
+                                     ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                                    byte[] buffer = new byte[8192];
+                                    int bytesRead;
+                                    while ((bytesRead = bis.read(buffer)) != -1) {
+                                        baos.write(buffer, 0, bytesRead);
+                                    }
+                                    byte[] imageBytes = baos.toByteArray();
+                                    if (imageBytes.length > 0) {
+                                        bmp = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                                    }
+                                }
+                            } else {
+                                Log.w("MediaPlaybackService", "Cover HTTP status " + code + " for " + currentUrl);
                             }
-                            byte[] imageBytes = baos.toByteArray();
-                            if (imageBytes.length > 0) {
-                                bmp = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-                            }
+                        } finally {
+                            connection.disconnect();
                         }
                     }
                 } else if (normUrl.startsWith("file:///android_asset/")) {
@@ -512,26 +593,11 @@ public class MediaPlaybackService extends Service {
                         } catch (Exception ignored2) {}
                     }
                 }
-            } catch (Exception ignored) {}
-
-            // Scale down to max 720x720 to prevent IPC TransactionTooLargeException in Binder
-            if (bmp != null) {
-                int w = bmp.getWidth();
-                int h = bmp.getHeight();
-                int maxDim = Math.max(w, h);
-                if (maxDim > 720) {
-                    float ratio = 720f / maxDim;
-                    int newW = Math.max(1, Math.round(w * ratio));
-                    int newH = Math.max(1, Math.round(h * ratio));
-                    try {
-                        Bitmap scaled = Bitmap.createScaledBitmap(bmp, newW, newH, true);
-                        if (scaled != bmp) {
-                            bmp.recycle();
-                            bmp = scaled;
-                        }
-                    } catch (Throwable ignored) {}
-                }
+            } catch (Throwable t) {
+                Log.w("MediaPlaybackService", "Cover download failed for " + normUrl, t);
             }
+
+            bmp = scaleCoverBitmap(bmp);
 
             final Bitmap finalBmp = bmp;
             new Handler(Looper.getMainLooper()).post(() -> {
@@ -560,7 +626,7 @@ public class MediaPlaybackService extends Service {
         // 1. Build & Push MediaMetadataCompat + Vivo Origin Island / Lock Screen artwork extras
         String normalizedCover = normalizeArtworkUrl(currentCover);
         MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, currentTitle + "::" + currentArtist)
+                .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, currentTitle + "::" + currentArtist + "::" + normalizedCover)
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
                 .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, currentTitle)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
@@ -585,13 +651,13 @@ public class MediaPlaybackService extends Service {
             }
         }
 
-        // Use cachedCoverBitmap for current song only (never reuse previous track's bitmap).
+        // Use cachedCoverBitmap for current song only; avoid flashing launcher icon while HTTP art downloads
         Bitmap artBitmap = cachedCoverBitmap;
         if (artBitmap != null) {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artBitmap);
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artBitmap);
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, artBitmap);
-        } else {
+        } else if (normalizedCover.isEmpty()) {
             try {
                 Bitmap defIcon = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
                 if (defIcon != null) {
@@ -707,11 +773,11 @@ public class MediaPlaybackService extends Service {
             builder.setSubText(null);
         }
 
-        // Use current track's cover bitmap only (never fall back to previous track's artwork)
+        // Use current track's cover bitmap; only use launcher icon if track has no cover URL
         Bitmap notifArt = cachedCoverBitmap;
         if (notifArt != null) {
             builder.setLargeIcon(notifArt);
-        } else {
+        } else if (normalizedCover.isEmpty()) {
             try {
                 Bitmap defIcon = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
                 if (defIcon != null) builder.setLargeIcon(defIcon);
