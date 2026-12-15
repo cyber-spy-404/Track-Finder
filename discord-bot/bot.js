@@ -52,6 +52,7 @@ const httpKeepAliveAgent = new http.Agent({
 
 // In-memory cache for fast search queries
 const searchCache = new Map();
+const searchPlaylistCache = new Map();
 async function searchYouTubeMulti(query, limit = 20) {
   const cacheKey = (query || "").trim().toLowerCase();
   if (searchCache.has(cacheKey)) {
@@ -686,6 +687,18 @@ async function resolvePlaylistTracks(playlistUrlOrId, limit = 50) {
         }
       }
     );
+  });
+}
+
+const GUEST_USER_ID = "local_guest_default";
+
+function getGuestUser() {
+  return userStore.getOrCreateUser({
+    id: GUEST_USER_ID,
+    username: "guest",
+    displayName: "Guest Listener",
+    avatar: "logo.png",
+    type: "guest"
   });
 }
 
@@ -3122,6 +3135,9 @@ const webServer = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({
       status: "ok",
       service: "track-finder-bot",
+      standalone: !Boolean(process.env.DISCORD_TOKEN),
+      noLoginMode: true,
+      port: currentBotPort,
       botOnline: Boolean(client?.isReady?.()),
       guilds: client?.guilds?.cache?.size || 0,
       uptime: Math.floor(process.uptime()),
@@ -3284,31 +3300,31 @@ const webServer = http.createServer(async (req, res) => {
     }
   }
 
-  // User Profile & Authentication Endpoints
+  // User Profile Endpoint (Supports Zero-Login Guest Mode & Optional Authenticated Accounts)
   const isMeRoute = pathname === "/api/user/me" || pathname === "/api/me" || pathname === "/api/auth/me";
   if (isMeRoute) {
-    const user = getSessionUser(req);
+    const sessionUser = getSessionUser(req);
+    const activeUser = sessionUser || getGuestUser();
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
-    if (user) {
-      return res.end(JSON.stringify({
-        authenticated: true,
-        user: {
-          id: user.id,
-          username: user.username,
-          displayName: user.displayName,
-          avatar: user.avatar,
-          type: user.type,
-          discordId: user.discordId,
-          isServerMember: Boolean(user.isServerMember),
-          roles: user.roles || [],
-          favoriteCount: user.favorites?.length || 0,
-          queueCount: user.queue?.length || 0,
-          tasteProfile: userStore.getUserTasteProfile(user.id)
-        }
-      }));
-    } else {
-      return res.end(JSON.stringify({ authenticated: false, user: null }));
-    }
+    return res.end(JSON.stringify({
+      authenticated: true,
+      guest: !sessionUser,
+      loginRequired: false,
+      standalone: !Boolean(process.env.DISCORD_TOKEN),
+      user: {
+        id: activeUser.id,
+        username: activeUser.username,
+        displayName: activeUser.displayName,
+        avatar: activeUser.avatar,
+        type: activeUser.type || (sessionUser ? "local" : "guest"),
+        discordId: activeUser.discordId,
+        isServerMember: Boolean(activeUser.isServerMember),
+        roles: activeUser.roles || [],
+        favoriteCount: activeUser.favorites?.length || 0,
+        queueCount: activeUser.queue?.length || 0,
+        tasteProfile: userStore.getUserTasteProfile(activeUser.id)
+      }
+    }));
   }
 
   // Customer Account Registration Endpoint (Email & Password)
@@ -3375,11 +3391,11 @@ const webServer = http.createServer(async (req, res) => {
       try {
         const { track, type, userId: explicitUserId } = JSON.parse(body || "{}");
         const user = getSessionUser(req);
-        const targetUserId = user ? user.id : (explicitUserId || "local_default");
+        const targetUserId = user ? user.id : (explicitUserId || GUEST_USER_ID);
         
-        // Ensure user exists
+        // Ensure guest/target user exists without requiring login
         if (!user && targetUserId) {
-          userStore.getOrCreateUser({ id: targetUserId, username: "Guest Listener" });
+          userStore.getOrCreateUser({ id: targetUserId, username: "guest", displayName: "Guest Listener" });
         }
 
         const stats = userStore.recordTasteEvent(targetUserId, { track, type: type || "play" });
@@ -3396,7 +3412,8 @@ const webServer = http.createServer(async (req, res) => {
   // Individual Taste Profile Endpoint
   if (pathname === "/api/user/taste/profile" && req.method === "GET") {
     const user = getSessionUser(req);
-    const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || "local_default");
+    const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || GUEST_USER_ID);
+    if (!user && userId === GUEST_USER_ID) getGuestUser();
     const profile = userStore.getUserTasteProfile(userId);
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
     return res.end(JSON.stringify({ success: true, profile }));
@@ -3587,10 +3604,11 @@ const webServer = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  // User Favorites Endpoints
+  // User Favorites Endpoints (works without login via persistent Guest Listener profile)
   if (pathname === "/api/user/favorites") {
     const user = getSessionUser(req);
-    const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || "local_default");
+    const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || GUEST_USER_ID);
+    if (!user && userId === GUEST_USER_ID) getGuestUser();
     const favs = userStore.getFavorites(userId);
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
     return res.end(JSON.stringify({ success: true, favorites: favs }));
@@ -3603,8 +3621,8 @@ const webServer = http.createServer(async (req, res) => {
       try {
         const { track, userId: bodyUserId } = JSON.parse(body || "{}");
         const user = getSessionUser(req);
-        const userId = user ? user.id : (bodyUserId || "local_default");
-        if (!user) userStore.getOrCreateUser({ id: userId, username: "Local User" });
+        const userId = user ? user.id : (bodyUserId || GUEST_USER_ID);
+        if (!user) userStore.getOrCreateUser({ id: userId, username: "guest", displayName: "Guest Listener" });
         const result = userStore.toggleFavorite(userId, track);
         res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
         return res.end(JSON.stringify({ success: true, ...result }));
@@ -3616,11 +3634,12 @@ const webServer = http.createServer(async (req, res) => {
     return;
   }
 
-  // User Saved Queue Endpoints
+  // User Saved Queue Endpoints (works without login via persistent Guest Listener profile)
   if (pathname === "/api/user/queue") {
     if (req.method === "GET") {
       const user = getSessionUser(req);
-      const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || "local_default");
+      const userId = user ? user.id : (parsedUrl.searchParams.get("userId") || GUEST_USER_ID);
+      if (!user && userId === GUEST_USER_ID) getGuestUser();
       const qList = userStore.getQueue(userId);
       res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
       return res.end(JSON.stringify({ success: true, queue: qList }));
@@ -3632,8 +3651,8 @@ const webServer = http.createServer(async (req, res) => {
         try {
           const { queue, userId: bodyUserId } = JSON.parse(body || "{}");
           const user = getSessionUser(req);
-          const userId = user ? user.id : (bodyUserId || "local_default");
-          if (!user) userStore.getOrCreateUser({ id: userId, username: "Local User" });
+          const userId = user ? user.id : (bodyUserId || GUEST_USER_ID);
+          if (!user) userStore.getOrCreateUser({ id: userId, username: "guest", displayName: "Guest Listener" });
           const saved = userStore.saveQueue(userId, queue || []);
           res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
           return res.end(JSON.stringify({ success: true, queue: saved }));
@@ -4259,18 +4278,23 @@ function isAllowedAudioUrl(rawUrl) {
     };
 
     const sessionUser = getSessionUser(req);
+    const activeUser = sessionUser || getGuestUser();
 
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({
-      currentUser: sessionUser ? {
-        id: sessionUser.id,
-        username: sessionUser.username,
-        displayName: sessionUser.displayName,
-        avatar: sessionUser.avatar,
-        isServerMember: Boolean(sessionUser.isServerMember),
-        favoriteCount: sessionUser.favorites?.length || 0,
-        queueCount: sessionUser.queue?.length || 0
-      } : null,
+      standalone: !Boolean(process.env.DISCORD_TOKEN),
+      noLoginMode: true,
+      guestMode: !sessionUser,
+      currentUser: {
+        id: activeUser.id,
+        username: activeUser.username,
+        displayName: activeUser.displayName,
+        avatar: activeUser.avatar,
+        type: activeUser.type || (sessionUser ? "local" : "guest"),
+        isServerMember: Boolean(activeUser.isServerMember),
+        favoriteCount: activeUser.favorites?.length || 0,
+        queueCount: activeUser.queue?.length || 0
+      },
       channels: {
         browser: browserChan,
         app: appChan,
@@ -4701,9 +4725,9 @@ function isAllowedAudioUrl(rawUrl) {
   });
 });
 
-let currentBotPort = parseInt(process.env.PORT || process.env.BOT_PORT || "3051", 10);
+let currentBotPort = parseInt(process.env.PORT || process.env.BOT_PORT || "3050", 10);
 if (!process.env.PORT && !process.env.BOT_PORT) {
-  currentBotPort = 3051;
+  currentBotPort = 3050;
 }
 
 webServer.on("error", (err) => {
@@ -4773,13 +4797,7 @@ client.on("guildUpdate", (oldGuild, newGuild) => {
 process.on("unhandledRejection", (e) => console.error("Unhandled Rejection:", e));
 
 if (!process.env.DISCORD_TOKEN) {
-  console.error("❌ [CRITICAL] DISCORD_TOKEN is missing in environment variables!");
-  console.error("👉 Please add DISCORD_TOKEN to your Render Environment Variables dashboard.");
-  if (process.env.RENDER) {
-    console.log("ℹ️ Running Web Server on Render without Discord Gateway connection.");
-  } else {
-    process.exit(1);
-  }
+  console.log(`✅ [Standalone Mode] Running SimpMusic Web/Mobile Backend without DISCORD_TOKEN or login on http://localhost:${currentBotPort}`);
 } else {
   client.login(process.env.DISCORD_TOKEN).catch(err => {
     console.error("❌ [Discord Bot Login Failed]:", err.message);

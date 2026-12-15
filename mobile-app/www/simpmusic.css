@@ -1,0 +1,436 @@
+/* ==========================================================================
+   SIMPLEMUSIC (SIMPMUSIC-INSPIRED) MATERIAL 3 EXPRESSIVE AMOLED THEME
+   Layered over Track-Finder core while keeping every interactive ID & hook intact
+   Palette derived from SimpMusic Color.kt:
+   - AMOLED Canvas: #000000 / Tonal Surface: #0E0E13 / Elevated: #171720
+   - Seed & Primary Accent: #8ECAE6 / #B2C5FF
+   - Favorite Accent: #FF4081
+   - Active Karaoke Lyric: #FFFF00
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #000000;
+  --bg-surface: #09090d;
+  --bg-card: #121218;
+  --bg-card-elevated: #1a1a24;
+  --bg-hover: rgba(142, 202, 230, 0.08);
+  --bg-active: rgba(142, 202, 230, 0.16);
+  --bg-topbar: rgba(0, 0, 0, 0.84);
+  --bg-player: rgba(14, 15, 20, 0.92);
+  --bg-pill: rgba(255, 255, 255, 0.06);
+  --bg-pill-hover: rgba(142, 202, 230, 0.14);
+
+  --emerald: #8ecae6;
+  --emerald-hover: #b2c5ff;
+  --emerald-active: #6eb5d9;
+  --emerald-glow: rgba(142, 202, 230, 0.28);
+  --emerald-soft: rgba(142, 202, 230, 0.12);
+
+  --spotify-green: #8ecae6;
+  --spotify-green-hover: #b2c5ff;
+  --spotify-green-active: #6eb5d9;
+  --spotify-green-glow: rgba(142, 202, 230, 0.34);
+
+  --simpmusic-seed: #8ecae6;
+  --simpmusic-lavender: #b2c5ff;
+  --simpmusic-fav: #ff4081;
+  --simpmusic-lyric-active: #ffff00;
+
+  --text-primary: #f4f6fb;
+  --text-secondary: #a8b0c0;
+  --text-tertiary: #7b8498;
+  --text-subdued: #7b8498;
+  --text-muted: #555e70;
+
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-medium: rgba(142, 202, 230, 0.18);
+  --border-glow: rgba(142, 202, 230, 0.32);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .spotify-app {
+  background: #000000;
+}
+
+/* ==========================================================================
+   CLEAN SIMPMUSIC HEADER & NAVIGATION (REMOVE DISCORD/LOGIN CLUTTER)
+   ========================================================================== */
+.announcement-pill,
+.btn-discord-hub,
+#btnInstallPwa,
+#navLinkDiscord,
+a.drawer-item[href="/discord"],
+.brand-badge {
+  display: none !important;
+}
+
+.spotify-topbar {
+  background: var(--bg-topbar) !important;
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+.spotify-brand {
+  gap: 10px;
+}
+
+.spotify-brand span {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.brand-logo-img {
+  border-radius: 10px !important;
+  box-shadow: 0 2px 10px rgba(142, 202, 230, 0.25);
+}
+
+.search-input-wrapper {
+  background: #14141c !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 999px !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.search-input-wrapper:focus-within {
+  background: #1a1a24 !important;
+  border-color: var(--simpmusic-seed) !important;
+  box-shadow: 0 0 0 3px rgba(142, 202, 230, 0.14) !important;
+}
+
+.btn-user-profile.btn-user-taste-pill {
+  background: rgba(142, 202, 230, 0.1) !important;
+  border: 1px solid rgba(142, 202, 230, 0.2) !important;
+  border-radius: 999px !important;
+}
+
+.btn-user-profile.btn-user-taste-pill:hover {
+  background: rgba(142, 202, 230, 0.18) !important;
+}
+
+.user-avatar-mini {
+  background: rgba(142, 202, 230, 0.22) !important;
+  color: var(--simpmusic-seed) !important;
+}
+
+/* Filter chips in SimpMusic M3 pill style */
+.filter-chip.active,
+.mobile-filter-chip.active,
+.lib-pill.active {
+  background: rgba(142, 202, 230, 0.2) !important;
+  color: #e6f6ff !important;
+  border-color: rgba(142, 202, 230, 0.45) !important;
+}
+
+/* ==========================================================================
+   SIDEBAR & MAIN STAGE (MATERIAL 3 TONAL CARDS ON AMOLED CANVAS)
+   ========================================================================== */
+[data-theme="dark"] .nav-card,
+[data-theme="dark"] .library-card,
+[data-theme="dark"] .sidebar-taste-card {
+  background: #0c0c11 !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 18px !important;
+}
+
+.nav-item {
+  border-radius: 999px !important;
+  margin: 2px 4px;
+}
+
+.nav-item.active {
+  background: rgba(142, 202, 230, 0.16) !important;
+  color: var(--simpmusic-seed) !important;
+}
+
+.nav-item.active svg {
+  color: var(--simpmusic-seed) !important;
+  fill: currentColor;
+}
+
+.liked-heart-square {
+  background: linear-gradient(135deg, #ff4081 0%, #8ecae6 100%) !important;
+  border-radius: 10px !important;
+}
+
+[data-theme="dark"] .spotify-main-stage {
+  background: #000000 !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  border-radius: 18px !important;
+}
+
+[data-theme="dark"] .stage-ambient-gradient {
+  background: radial-gradient(ellipse 85% 42% at 25% 0%, rgba(142, 202, 230, 0.16) 0%, rgba(178, 197, 255, 0.06) 45%, transparent 78%) !important;
+}
+
+/* Home greeting & SimpMusic mood chips */
+.stage-greeting-title {
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+}
+
+.simpmusic-mood-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 14px;
+  margin-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.simpmusic-mood-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.simpmusic-mood-chip {
+  flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  border-radius: 12px;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.simpmusic-mood-chip:hover {
+  background: rgba(142, 202, 230, 0.14);
+  border-color: rgba(142, 202, 230, 0.35);
+}
+
+.simpmusic-mood-chip.active {
+  background: var(--simpmusic-seed);
+  color: #061018;
+  border-color: var(--simpmusic-seed);
+  font-weight: 700;
+}
+
+/* Hero Quick Picks & Playlist Cards */
+[data-theme="dark"] .hero-quick-tile {
+  background: #14141c !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 12px !important;
+}
+
+[data-theme="dark"] .hero-quick-tile:hover {
+  background: #1d1d29 !important;
+  border-color: rgba(142, 202, 230, 0.25) !important;
+}
+
+[data-theme="dark"] .home-taste-banner {
+  background: linear-gradient(135deg, rgba(142, 202, 230, 0.12) 0%, rgba(18, 18, 26, 0.96) 65%) !important;
+  border: 1px solid rgba(142, 202, 230, 0.2) !important;
+  border-radius: 18px !important;
+}
+
+[data-theme="dark"] .spotify-card {
+  background: #111117 !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  border-radius: 16px !important;
+}
+
+[data-theme="dark"] .spotify-card:hover {
+  background: #191923 !important;
+  border-color: rgba(142, 202, 230, 0.22) !important;
+  transform: translateY(-2px);
+}
+
+.spotify-card-img,
+.spotify-card-art-wrap {
+  border-radius: 12px !important;
+}
+
+.circle-play {
+  background: var(--simpmusic-lavender) !important;
+  color: #060911 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
+.circle-play svg {
+  fill: #060911 !important;
+}
+
+/* ==========================================================================
+   SIMPMUSIC PLAYER BAR & FLOATING MINI-PLAYER PILL
+   Clean rounded-square artwork instead of spinning vinyl grooves
+   ========================================================================== */
+.vivo-vinyl-disc {
+  border-radius: 10px !important;
+  background: #14141c !important;
+  padding: 0 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45) !important;
+  animation: none !important;
+}
+
+.vivo-vinyl-disc img {
+  border-radius: 10px !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  animation: none !important;
+}
+
+.vivo-vinyl-grooves,
+.vivo-vinyl-spindle {
+  display: none !important;
+}
+
+[data-theme="dark"] .spotify-player-bar {
+  background: rgba(10, 10, 14, 0.94) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.07) !important;
+}
+
+.play-pause-circle {
+  background: var(--simpmusic-lavender) !important;
+  color: #070a12 !important;
+}
+
+.play-pause-circle svg {
+  fill: #070a12 !important;
+}
+
+.progress-fill,
+.expanded-progress-fill,
+.mobile-micro-fill {
+  background: linear-gradient(90deg, var(--simpmusic-seed), var(--simpmusic-lavender)) !important;
+}
+
+.heart-like.liked,
+.heart-like.active,
+.expanded-heart-btn.liked,
+.expanded-heart-btn.active {
+  color: var(--simpmusic-fav) !important;
+}
+
+.heart-like.liked svg,
+.heart-like.active svg,
+.expanded-heart-btn.liked svg,
+.expanded-heart-btn.active svg {
+  fill: var(--simpmusic-fav) !important;
+  stroke: var(--simpmusic-fav) !important;
+}
+
+/* Mobile Floating Mini-Player Pill (SimpMusic Card) */
+[data-theme="dark"] .mobile-player-pill {
+  background: rgba(20, 22, 30, 0.92) !important;
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(142, 202, 230, 0.18) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* Mobile Bottom Nav (Material 3 Pill Indicator) */
+[data-theme="dark"] .mobile-bottom-nav {
+  background: rgba(7, 7, 10, 0.96) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+.mobile-nav-item {
+  border-radius: 14px;
+  padding: 6px 8px;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+
+.mobile-nav-item.active {
+  color: var(--simpmusic-seed) !important;
+  background: rgba(142, 202, 230, 0.14);
+}
+
+/* ==========================================================================
+   SIMPMUSIC NOW PLAYING SCREEN (EXPANDED MODAL) & SYNCED LYRICS
+   ========================================================================== */
+.expanded-player-overlay {
+  background: #000000 !important;
+}
+
+.expanded-player-backdrop {
+  filter: blur(52px) saturate(1.45) brightness(0.42) !important;
+  transform: scale(1.2) !important;
+}
+
+.expanded-player-scrim {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.65) 55%, rgba(0, 0, 0, 0.94) 100%) !important;
+}
+
+.expanded-spectrum-canvas {
+  opacity: 0.28 !important;
+}
+
+.expanded-art-wrap {
+  border-radius: 22px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.expanded-art-wrap img {
+  border-radius: 22px !important;
+}
+
+.expanded-hero-play {
+  width: 68px !important;
+  height: 68px !important;
+  border-radius: 24px !important;
+  background: var(--simpmusic-lavender) !important;
+  color: #070a12 !important;
+  box-shadow: 0 12px 32px rgba(142, 202, 230, 0.25) !important;
+}
+
+.expanded-hero-play svg {
+  fill: #070a12 !important;
+}
+
+.expanded-ctrl-btn.active {
+  color: var(--simpmusic-seed) !important;
+}
+
+.expanded-lyrics-preview-card {
+  background: rgba(18, 20, 28, 0.78) !important;
+  border: 1px solid rgba(142, 202, 230, 0.16) !important;
+  border-radius: 20px !important;
+  backdrop-filter: blur(18px);
+}
+
+.lyrics-line.active,
+.expanded-lyric-preview-line.active {
+  color: var(--simpmusic-lyric-active) !important;
+  text-shadow: 0 2px 18px rgba(255, 255, 0, 0.22);
+}
+
+/* Modals */
+[data-theme="dark"] .spotify-modal-card,
+[data-theme="dark"] .spotify-link-modal-card {
+  background: #12121a !important;
+  border: 1px solid rgba(142, 202, 230, 0.18) !important;
+  border-radius: 22px !important;
+}
+
+/* Light theme safeguard so Dark/Light switch stays pleasant */
+[data-theme="light"] .simpmusic-mood-chip {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.09);
+  color: #1b1b1b;
+}
+
+[data-theme="light"] .simpmusic-mood-chip.active {
+  background: #1b6ef3;
+  color: #ffffff;
+  border-color: #1b6ef3;
+}

@@ -27,9 +27,11 @@ window.escapeHtml = escapeHtml;
 // Standalone Android APK Download URL (Can be set dynamically or updated with direct link)
 window.AHM_APK_DOWNLOAD_URL = "";
 
-// Universal Built-in Cloud Server URL
+// Universal Built-in Cloud Server URL + Local No-Login Backend Auto-Detection
 const BUILT_IN_SERVER_URL = "https://track-finder.onrender.com";
+const LOCAL_BACKEND_URL = "http://127.0.0.1:3050";
 window.BUILT_IN_SERVER_URL = BUILT_IN_SERVER_URL;
+let detectedMobileBackendUrl = null;
 
 // Universal API Base URL Resolver for Web Browser & Mobile Capacitor App
 function getApiBaseUrl() {
@@ -43,9 +45,12 @@ function getApiBaseUrl() {
     localStorage.removeItem("ahm_server_url");
   }
 
-  // If running in browser over HTTP/HTTPS (not an isolated native app container), always use same-origin relative path
+  // If served over HTTP/HTTPS on a real host (localhost, 127.0.0.1, LAN IP, Render, etc.), use same-origin relative path
   if (typeof window !== "undefined" && window.location?.origin) {
-    if (!isMobileAppEnvironment && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+    const proto = window.location.protocol;
+    const isCapacitorHost = window.location.origin.includes("capacitor://") ||
+      (window.location.hostname === "localhost" && !window.location.port);
+    if ((proto === "http:" || proto === "https:") && !isCapacitorHost) {
       return "";
     }
     if (window.location.origin.includes("track-finder.onrender.com")) {
@@ -53,8 +58,22 @@ function getApiBaseUrl() {
     }
   }
 
-  // Built-in connection to https://track-finder.onrender.com for native Android APK, Capacitor, iOS, PWA, or local shells
-  return BUILT_IN_SERVER_URL;
+  // In native Android file:// shell, prefer probed local backend if reachable, otherwise Render fallback
+  return detectedMobileBackendUrl || BUILT_IN_SERVER_URL;
+}
+
+async function probeLocalBackendForNativeApp() {
+  const custom = (localStorage.getItem("ahm_server_url") || "").trim();
+  if (custom) return;
+  try {
+    const isFileOrCap = window.location?.protocol === "file:" || window.location?.origin?.includes("capacitor://");
+    if (!isFileOrCap) return;
+    const res = await _nativeFetch(`${LOCAL_BACKEND_URL}/api/health`, { signal: AbortSignal.timeout(900) });
+    if (res && res.ok) {
+      detectedMobileBackendUrl = LOCAL_BACKEND_URL;
+      console.log("✅ Native shell connected to local no-login backend:", LOCAL_BACKEND_URL);
+    }
+  } catch (_) {}
 }
 window.getApiBaseUrl = getApiBaseUrl;
 
@@ -4195,14 +4214,14 @@ function renderDailyTasteBanner() {
   const topG = (userTasteProfile?.topGenres || []).map(g => g.genre);
   const genreSummary = topG.length > 0 ? topG.slice(0, 3).join(", ") : "Bollywood, Romantic & Sufi";
 
-  if (currentUser) {
+  if (currentUser && currentUser.type !== "guest") {
     if (heading) heading.textContent = `Made For You, ${currentUser.displayName || currentUser.username}`;
     if (sub) sub.textContent = `Curated for ${todayStr} from your listening taste in ${genreSummary}`;
-    if (authText) authText.textContent = "Account & Taste";
+    if (authText) authText.textContent = "Preferences";
   } else {
-    if (heading) heading.textContent = "Your Daily Music Taste Mix is Ready";
-    if (sub) sub.textContent = `Curating today's rotation from ${genreSummary}. Log in to save your personal taste pattern!`;
-    if (authText) authText.textContent = "Log In / Sign Up";
+    if (heading) heading.textContent = "Made For You • Daily Mixes";
+    if (sub) sub.textContent = `Curated for ${todayStr} in ${genreSummary} • Instant Guest Sync`;
+    if (authText) authText.textContent = "Preferences";
   }
 }
 
@@ -5848,10 +5867,30 @@ async function initUserAuth() {
     }
   }
 
+  await probeLocalBackendForNativeApp();
+
   if (!token && !currentUser) {
-    currentUser = null;
-    localStorage.removeItem("ahm_cached_user");
+    try {
+      const guestRes = await fetch(resolveApiUrl("/api/user/me"));
+      const guestData = await guestRes.json();
+      if (guestData && guestData.user) {
+        currentUser = guestData.user;
+      }
+    } catch (_) {}
+    if (!currentUser) {
+      currentUser = {
+        id: "local_guest_default",
+        username: "guest",
+        displayName: "Guest Listener",
+        avatar: "logo.png",
+        type: "guest"
+      };
+    }
+    localStorage.setItem("ahm_cached_user", JSON.stringify(currentUser));
     updateUserProfileUI();
+    await loadUserFavorites();
+    await loadUserQueue();
+    await loadDailyRecommendations(false);
     return;
   }
 
@@ -5948,20 +5987,20 @@ function updateUserProfileUI() {
       if (currentUser.avatar && currentUser.avatar !== "logo.png") {
         avatarMini.innerHTML = `<img src="${currentUser.avatar}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`;
       } else {
-        avatarMini.textContent = (currentUser.displayName || currentUser.username || "U")[0].toUpperCase();
+        avatarMini.textContent = (currentUser.displayName || currentUser.username || "G")[0].toUpperCase();
       }
     }
     if (nameMini) {
-      nameMini.textContent = currentUser.displayName || currentUser.username;
+      nameMini.textContent = currentUser.type === "guest" ? "Guest Mode" : (currentUser.displayName || currentUser.username);
     }
     if (bannerAuthText) {
-      bannerAuthText.textContent = "Account & Taste";
+      bannerAuthText.textContent = "Preferences";
     }
   } else {
     if (avatarMini) avatarMini.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
-    if (nameMini) nameMini.textContent = "Log In / Sign Up";
+    if (nameMini) nameMini.textContent = "Guest Mode";
     if (bannerAuthText) {
-      bannerAuthText.textContent = "Log In / Sign Up";
+      bannerAuthText.textContent = "Preferences";
     }
   }
 
@@ -5981,14 +6020,22 @@ async function handleLogout() {
   localStorage.removeItem("ahm_session_token");
   localStorage.removeItem("ahm_cached_user");
   localStorage.removeItem("ahm_user_vault");
-  currentUser = null;
+  currentUser = {
+    id: "local_guest_default",
+    username: "guest",
+    displayName: "Guest Listener",
+    avatar: "logo.png",
+    type: "guest"
+  };
+  localStorage.setItem("ahm_cached_user", JSON.stringify(currentUser));
   userFavorites = [];
   favoriteTrackIds = new Set();
   updateUserProfileUI();
   updateFavoritesCounters();
+  loadUserFavorites();
   loadDailyRecommendations(false);
   closeProfileModal();
-  showToast("Logged out successfully");
+  showToast("Switched back to Guest Mode");
 }
 window.handleLogout = handleLogout;
 
@@ -6368,7 +6415,7 @@ function openProfileModal() {
       </div>
 
       <!-- Continue Last Played Preference -->
-      <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;">
+      <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
         <div>
           <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-primary);">Continue Last Played Music</div>
           <div style="font-size: 0.74rem; color: var(--text-secondary);">Resume last track on next app launch</div>
@@ -6381,16 +6428,28 @@ function openProfileModal() {
         </label>
       </div>
 
+      <!-- Backend Server Endpoint (Localhost or Custom URL, No Login Required) -->
+      <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
+        <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">Backend Server URL</div>
+        <div style="font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 8px;">Active: <code>${escapeHtml(getApiBaseUrl() || window.location.origin)}</code> (No login required)</div>
+        <div style="display: flex; gap: 6px;">
+          <input type="url" id="inputBackendServerUrl" class="auth-text-input" value="${escapeHtml(localStorage.getItem("ahm_server_url") || "")}" placeholder="http://127.0.0.1:3050" style="flex: 1; font-size: 0.8rem; padding: 8px 10px;">
+          <button type="button" id="btnSaveBackendServerUrl" class="btn-save-taste" style="width: auto; padding: 8px 12px; font-size: 0.78rem;">Save</button>
+          <button type="button" id="btnResetBackendServerUrl" class="btn-eq-reset" style="padding: 8px 10px; font-size: 0.78rem;">Auto</button>
+        </div>
+      </div>
+
+      ${currentUser.type !== "guest" && currentUser.id !== "local_guest_default" ? `
       <div style="margin-top: 14px;">
-        <button id="modalBtnLogout" class="btn-modal-logout" type="button" title="Log out of this account">
+        <button id="modalBtnLogout" class="btn-modal-logout" type="button" title="Switch back to Guest Mode">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
             <polyline points="16 17 21 12 16 7"></polyline>
             <line x1="21" y1="12" x2="9" y2="12"></line>
           </svg>
-          <span>Log Out</span>
+          <span>Return to Guest Mode</span>
         </button>
-      </div>
+      </div>` : ""}
     `;
 
     document.getElementById("btnModalTuneTaste")?.addEventListener("click", () => {
@@ -6399,6 +6458,28 @@ function openProfileModal() {
     });
 
     document.getElementById("modalBtnLogout")?.addEventListener("click", handleLogout);
+
+    document.getElementById("btnSaveBackendServerUrl")?.addEventListener("click", () => {
+      const val = (document.getElementById("inputBackendServerUrl")?.value || "").trim();
+      if (val && (val.startsWith("http://") || val.startsWith("https://"))) {
+        localStorage.setItem("ahm_server_url", val.replace(/\/+$/, ""));
+        showToast("Backend URL saved! Refreshing data...");
+        initUserAuth();
+        loadDailyRecommendations(false);
+        openProfileModal();
+      } else {
+        showToast("Enter a valid http:// or https:// backend URL");
+      }
+    });
+
+    document.getElementById("btnResetBackendServerUrl")?.addEventListener("click", () => {
+      localStorage.removeItem("ahm_server_url");
+      showToast("Backend URL reset to automatic detection");
+      probeLocalBackendForNativeApp().then(() => {
+        initUserAuth();
+        openProfileModal();
+      });
+    });
 
     document.getElementById("chkResumeOnLaunch")?.addEventListener("change", (e) => {
       localStorage.setItem("ahm_resume_last_played", e.target.checked ? "true" : "false");
@@ -7164,7 +7245,7 @@ function updateUIWithTrack(track, isPlaying = false) {
     try {
       const cleanTitle = (title || "").replace(/\s+/g, " ").trim();
       const cleanAuthor = (author || "").replace(/\s+/g, " ").trim();
-      document.title = `${isPlaying ? "▶ " : "⏸ "}${cleanTitle} • ${cleanAuthor} | Spy Sec Music`;
+      document.title = `${isPlaying ? "▶ " : "⏸ "}${cleanTitle} • ${cleanAuthor} | SimpleMusic`;
     } catch (_) {}
   } else {
     if (playerTitle) playerTitle.textContent = "Web Browser Ready";
@@ -7175,17 +7256,17 @@ function updateUIWithTrack(track, isPlaying = false) {
     if (rightArtist) rightArtist.textContent = "Select a song or playlist";
     if (rightArt) rightArt.src = "logo.png";
 
-    if (mobileTitle) mobileTitle.textContent = "Browser Ready";
+    if (mobileTitle) mobileTitle.textContent = "SimpleMusic Ready";
     if (mobileArtist) mobileArtist.textContent = "Select a song";
     if (mobileImg) mobileImg.src = "logo.png";
 
-    if (expTitle) expTitle.textContent = "Web Browser Ready";
+    if (expTitle) expTitle.textContent = "SimpleMusic Ready";
     if (expArtist) expArtist.textContent = "Select a song or playlist";
     if (expImg) expImg.src = "logo.png";
     if (expBackdrop) expBackdrop.style.backgroundImage = `url("logo.png")`;
 
     try {
-      document.title = "Spy Sec Music — Free Sovereign Lossless Audio Player & Web Music Hub";
+      document.title = "SimpleMusic — Stream Music & Synced Lyrics Without Login";
     } catch (_) {}
   }
 
@@ -9564,6 +9645,30 @@ document.addEventListener("DOMContentLoaded", () => {
   initUserAuth();
   registerPwaServiceWorker();
   handleHashRoute();
+
+  // SimpMusic Quick Mood Chip Handlers
+  document.querySelectorAll(".simpmusic-mood-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll(".simpmusic-mood-chip").forEach(c => c.classList.remove("active"));
+      chip.classList.add("active");
+      const mood = chip.getAttribute("data-mood") || "all";
+      if (mood === "quran") {
+        switchView("quran");
+      } else if (mood === "charts") {
+        document.getElementById("sectionDailyTrendingSpotify")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (mood === "bollywood" || mood === "punjabi" || mood === "sufi") {
+        const qMap = { bollywood: "Top Bollywood Hits", punjabi: "Top Punjabi Hits", sufi: "Sufi Nusrat Chill" };
+        const masterIn = document.getElementById("masterSearchInput");
+        const pageIn = document.getElementById("inPageSearchInput");
+        if (masterIn) masterIn.value = qMap[mood];
+        if (pageIn) pageIn.value = qMap[mood];
+        switchView("search");
+        if (typeof performLiveSearch === "function") performLiveSearch(qMap[mood]);
+      } else {
+        document.getElementById("viewHome")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  });
 
   // Global user-gesture audio unlocker for Web Audio API & Media Elements
   const unlockGlobalAudio = () => {

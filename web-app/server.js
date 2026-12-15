@@ -1953,6 +1953,18 @@ function getSessionToken(req) {
   return token;
 }
 
+const GUEST_USER_ID = "local_guest_default";
+
+function getGuestUser() {
+  return userStore.getOrCreateUser({
+    id: GUEST_USER_ID,
+    username: "guest",
+    displayName: "Guest Listener",
+    avatar: "logo.png",
+    type: "guest"
+  });
+}
+
 function getSessionUser(req) {
   const token = getSessionToken(req);
   return token ? userStore.getUserByToken(token) : null;
@@ -3414,32 +3426,28 @@ const server = http.createServer(async (req, res) => {
   const isMeRoute = pathname === "/api/user/me" || pathname === "/api/me" || pathname === "/api/auth/me";
   if (isMeRoute) {
     const sessionToken = getSessionToken(req);
-    const user = sessionToken ? userStore.getUserByToken(sessionToken) : null;
+    const sessionUser = sessionToken ? userStore.getUserByToken(sessionToken) : null;
+    const activeUser = sessionUser || getGuestUser();
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
-    if (user) {
-      return res.end(JSON.stringify({
-        authenticated: true,
-        user: {
-          id: user.id,
-          username: user.username,
-          displayName: user.displayName,
-          avatar: user.avatar,
-          type: user.type,
-          discordId: user.discordId,
-          isServerMember: Boolean(user.isServerMember),
-          roles: user.roles || [],
-          favoriteCount: user.favorites?.length || 0,
-          queueCount: user.queue?.length || 0,
-          tasteProfile: userStore.getUserTasteProfile ? userStore.getUserTasteProfile(user.id) : null
-        }
-      }));
-    } else {
-      return res.end(JSON.stringify({
-        authenticated: false,
-        sessionRevoked: Boolean(sessionToken),
-        user: null
-      }));
-    }
+    return res.end(JSON.stringify({
+      authenticated: true,
+      guest: !sessionUser,
+      loginRequired: false,
+      standalone: true,
+      user: {
+        id: activeUser.id,
+        username: activeUser.username,
+        displayName: activeUser.displayName,
+        avatar: activeUser.avatar,
+        type: activeUser.type || (sessionUser ? "local" : "guest"),
+        discordId: activeUser.discordId,
+        isServerMember: Boolean(activeUser.isServerMember),
+        roles: activeUser.roles || [],
+        favoriteCount: activeUser.favorites?.length || 0,
+        queueCount: activeUser.queue?.length || 0,
+        tasteProfile: userStore.getUserTasteProfile ? userStore.getUserTasteProfile(activeUser.id) : null
+      }
+    }));
   }
 
   // Discord Server Member Verification Endpoint (Validates against guild 1553640111047180448)
@@ -3596,7 +3604,8 @@ const server = http.createServer(async (req, res) => {
   // --------------------------------------------------------------------------
   if (pathname === "/api/user/favorites") {
     const user = getSessionUser(req);
-    const userId = user ? user.id : "local_default";
+    const userId = user ? user.id : GUEST_USER_ID;
+    if (!user) getGuestUser();
     const favs = userStore.getFavorites(userId);
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ success: true, favorites: favs }));
@@ -3609,7 +3618,8 @@ const server = http.createServer(async (req, res) => {
       try {
         const { track } = JSON.parse(body || "{}");
         const user = getSessionUser(req);
-        const userId = user ? user.id : "local_default";
+        const userId = user ? user.id : GUEST_USER_ID;
+        if (!user) getGuestUser();
         const result = userStore.toggleFavorite(userId, track);
         res.writeHead(200, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ success: true, ...result }));
@@ -3623,7 +3633,8 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === "/api/user/queue") {
     const user = getSessionUser(req);
-    const userId = user ? user.id : "local_default";
+    const userId = user ? user.id : GUEST_USER_ID;
+    if (!user) getGuestUser();
     const q = userStore.getQueue(userId);
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ success: true, queue: q }));
@@ -3636,7 +3647,8 @@ const server = http.createServer(async (req, res) => {
       try {
         const { queue } = JSON.parse(body || "{}");
         const user = getSessionUser(req);
-        const userId = user ? user.id : "local_default";
+        const userId = user ? user.id : GUEST_USER_ID;
+        if (!user) getGuestUser();
         userStore.saveQueue(userId, queue);
         res.writeHead(200, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ success: true }));
@@ -3762,6 +3774,8 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({
       status: "ok",
       service: "track-finder-web",
+      standalone: true,
+      noLoginMode: true,
       uptime: Math.floor(process.uptime()),
       timestamp: new Date().toISOString()
     }));

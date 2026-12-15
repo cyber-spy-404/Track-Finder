@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <title>Spy Sec Music — Free Sovereign Lossless Audio Player & Web Music Hub</title>
-  <meta name="description" content="Spy Sec Music Web Client — Stream millions of tracks, trending Indian playlists, Bollywood, Punjabi, Arijit Singh, and 114 Quran Surahs with ultra-low latency lossless audio across Browser, Mobile App, and Discord Bot.">
-  <meta name="theme-color" content="#090A0D">
+  <title>SimpleMusic — Stream Music & Synced Lyrics Without Login</title>
+  <meta name="description" content="SimpleMusic Web & Android Player — SimpMusic-style AMOLED Material 3 streaming player for trending charts, Spotify/YouTube links, synchronized karaoke lyrics, and 114 Quran Surahs with zero login required.">
+  <meta name="theme-color" content="#000000">
   <meta property="og:title" content="Spy Sec Music — Free Sovereign Lossless Audio Player">
   <meta property="og:description" content="Stream millions of songs, trending playlists, and 114 Surahs with studio 6-band graphic equalizer and infinite Spotify radio.">
   <meta property="og:image" content="/logo.png">
@@ -25,6 +25,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <link rel="stylesheet" href="index.css?v=9.6">
+  <link rel="stylesheet" href="simpmusic.css?v=1.0">
   <script>
     (function(){
       const t = localStorage.getItem('spysec_theme') || 'dark';
@@ -213,8 +214,8 @@
       <!-- Left: Logo & History Navigation -->
       <div class="topbar-left">
         <div class="spotify-brand" id="brandLogoHome" role="button" tabindex="0" title="Return to Home (Click to navigate)">
-          <img src="logo_clean.png" alt="Spy Sec Music Logo" class="brand-logo-img">
-          <span>Spy Sec Music</span>
+          <img src="logo_clean.png" alt="SimpleMusic Logo" class="brand-logo-img">
+          <span>SimpleMusic</span>
           <span class="brand-badge">Player</span>
         </div>
 
@@ -310,7 +311,7 @@
           <div class="user-avatar-mini" id="userAvatarMini">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
           </div>
-          <span id="userNameMini">Log In / Sign Up</span>
+          <span id="userNameMini">Guest Mode</span>
         </button>
 
         <!-- Theme Switcher (Separate Dark & Light Mode Controls) -->
@@ -504,6 +505,16 @@
             </div>
           </div>
 
+          <!-- SimpMusic Quick Mood Chips -->
+          <div class="simpmusic-mood-chips" id="simpmusicMoodChips" role="tablist" aria-label="Quick Mood Filter">
+            <button type="button" class="simpmusic-mood-chip active" data-mood="all">For You</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="charts">Charts</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="bollywood">Bollywood</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="punjabi">Punjabi</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="sufi">Sufi & Chill</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="quran">Quran</button>
+          </div>
+
           <!-- Dynamic Last Played Music Continue Card -->
           <div class="resume-track-card" id="resumeTrackCard" style="display: none;">
             <div class="resume-card-left" id="resumeCardClick" title="Click to view now playing">
@@ -549,7 +560,7 @@
               </button>
               <button type="button" class="btn-taste-action btn-taste-auth" id="btnBannerAuthTrigger">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                <span id="btnBannerAuthText">Log In / Sign Up</span>
+                <span id="btnBannerAuthText">Preferences</span>
               </button>
             </div>
           </div>
@@ -1138,7 +1149,7 @@
           </div>
           <span class="player-track-artist" id="playerTrackArtist">Select a song or playlist</span>
         </div>
-        <button class="heart-like" id="btnPlayerHeart" title="Save to Your Library" aria-label="Save to Your Library">
+        <button class="heart-like" id="btnPlayerHeart" title="Save to Your Library">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
           </svg>
@@ -1148,30 +1159,30 @@
       <!-- Center: Controls & Scrubber -->
       <div class="player-center">
         <div class="player-controls-row">
-          <button class="ctrl-btn" id="btnShuffle" title="Shuffle" aria-label="Toggle shuffle">
+          <button class="ctrl-btn" id="btnShuffle" title="Shuffle">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               <path d="M13.151.922a.75.75 0 1 0-1.06 1.06L13.109 3H11.16a3.75 3.75 0 0 0-2.873 1.34l-6.173 7.356A2.25 2.25 0 0 1 .39 12.5H0V14h.391a3.75 3.75 0 0 0 2.873-1.34l6.173-7.356a2.25 2.25 0 0 1 1.724-.804h1.947l-1.017 1.018a.75.75 0 0 0 1.06 1.06L15.98 3.75 13.15.922zM.391 3.5H0V2h.391c1.109 0 2.16.49 2.873 1.34L4.89 5.277l-.979 1.167-1.796-2.14A2.25 2.25 0 0 0 .39 3.5z"/>
             </svg>
           </button>
-          <button class="ctrl-btn" id="btnPrevTrack" title="Previous" aria-label="Previous track">
+          <button class="ctrl-btn" id="btnPrevTrack" title="Previous">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               <path d="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7h1.6z"/>
             </svg>
           </button>
-          <button class="play-pause-circle" id="btnMainPlayPause" title="Play / Pause" aria-label="Play or pause track">
+          <button class="play-pause-circle" id="btnMainPlayPause" title="Play / Pause">
             <svg id="mainPlayPauseSvg" viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>
           </button>
-          <button class="ctrl-btn" id="btnNextTrack" title="Next" aria-label="Next track">
+          <button class="ctrl-btn" id="btnNextTrack" title="Next">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               <path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/>
             </svg>
           </button>
-          <button class="ctrl-btn" id="btnRepeat" title="Repeat mode" aria-label="Toggle repeat mode">
+          <button class="ctrl-btn" id="btnRepeat" title="Repeat mode">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               <path d="M0 4.75A3.75 3.75 0 0 1 3.75 1h8.5A3.75 3.75 0 0 1 16 4.75v5a3.75 3.75 0 0 1-3.75 3.75H9.81l1.018 1.018a.75.75 0 1 1-1.06 1.06L6.939 12.75l2.829-2.828a.75.75 0 1 1 1.06 1.06L9.811 12h2.439a2.25 2.25 0 0 0 2.25-2.25v-5a2.25 2.25 0 0 0-2.25-2.25h-8.5A2.25 2.25 0 0 0 1.5 4.75v5A2.25 2.25 0 0 0 3.75 12H5v1.5H3.75A3.75 3.75 0 0 1 0 9.75v-5z"/>
             </svg>
           </button>
-          <button class="ctrl-btn active" id="btnAutoplayRadio" title="Spotify Radio Autoplay (Continuous music when queue ends)" aria-label="Toggle Spotify Radio autoplay">
+          <button class="ctrl-btn active" id="btnAutoplayRadio" title="Spotify Radio Autoplay (Continuous music when queue ends)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="2"></circle>
               <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"></path>
@@ -1194,13 +1205,13 @@
       <!-- Right: Extra Controls & Volume -->
       <div class="player-right">
         <!-- Audio Quality / Hi-Fi Selector Badge -->
-        <button class="quality-pill-badge" id="btnAudioQualityToggle" title="Audio Quality: 320 kbps Extreme Hi-Fi (Click to change)" aria-label="Toggle audio quality">
+        <button class="quality-pill-badge" id="btnAudioQualityToggle" title="Audio Quality: 320 kbps Extreme Hi-Fi (Click to change)">
           <span class="quality-dot"></span>
           <span id="qualityPillText">320k Hi-Fi</span>
         </button>
 
         <!-- Time-Synced Karaoke Lyrics Toggle -->
-        <button class="player-extra-btn" id="btnLyricsToggle" title="Lyrics (Spotify Time-Synced Karaoke)" aria-label="Toggle time-synced lyrics">
+        <button class="player-extra-btn" id="btnLyricsToggle" title="Lyrics (Spotify Time-Synced Karaoke)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
@@ -1210,7 +1221,7 @@
         </button>
 
         <!-- 6-Band Graphic Equalizer Toggle -->
-        <button class="player-extra-btn" id="btnEqualizerToggle" title="Audio Equalizer (6-Band Studio DSP)" aria-label="Toggle audio equalizer">
+        <button class="player-extra-btn" id="btnEqualizerToggle" title="Audio Equalizer (6-Band Studio DSP)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
             <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
@@ -1220,14 +1231,14 @@
         </button>
 
         <!-- Spotify Sleep Timer -->
-        <button class="player-extra-btn" id="btnSleepTimerToggle" title="Sleep Timer (Stop playback automatically)" aria-label="Toggle sleep timer">
+        <button class="player-extra-btn" id="btnSleepTimerToggle" title="Sleep Timer (Stop playback automatically)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
           <span class="sleep-timer-badge" id="sleepTimerBadge" style="display: none;">00:00</span>
         </button>
 
-        <button class="player-extra-btn btn-expand-player" id="btnExpandPlayer" title="Open Full-Screen Player" aria-label="Open full-screen player">
+        <button class="player-extra-btn btn-expand-player" id="btnExpandPlayer" title="Open Full-Screen Player">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 3 21 3 21 9"></polyline>
             <polyline points="9 21 3 21 3 15"></polyline>
@@ -1235,14 +1246,14 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-        <button class="player-extra-btn" id="btnToggleRightView" title="Now playing view" aria-label="Toggle now playing panel">
+        <button class="player-extra-btn" id="btnToggleRightView" title="Now playing view">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
         </button>
-        <button class="player-extra-btn" id="btnToggleQueueView" title="Queue" aria-label="Toggle queue panel">
+        <button class="player-extra-btn" id="btnToggleQueueView" title="Queue">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
         </button>
         <div class="volume-bar-wrap">
-          <button class="player-extra-btn" id="btnVolumeMute" title="Mute" aria-label="Toggle mute">
+          <button class="player-extra-btn" id="btnVolumeMute" title="Mute">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
           </button>
           <div class="volume-track" id="volumeTrack">
@@ -1442,7 +1453,7 @@
 
         <div class="expanded-header-title">
           <span class="expanded-subhead" id="expandedSubhead">PLAYING FROM</span>
-          <span class="expanded-source-name" id="expandedSourceName">Spy Sec Music Hub</span>
+          <span class="expanded-source-name" id="expandedSourceName">SimpleMusic</span>
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -1612,8 +1623,8 @@
         <div class="drawer-brand" id="drawerBrandLogo" role="button" tabindex="0" title="Return to Home">
           <img src="logo_clean.png" alt="Spy Sec Music Logo" class="brand-logo-img" onerror="this.src='logo.png'">
           <div>
-            <div class="drawer-title">Spy Sec Music</div>
-            <div class="drawer-sub">Sovereign Web Player</div>
+            <div class="drawer-title">SimpleMusic</div>
+            <div class="drawer-sub">No-Login AMOLED Player</div>
           </div>
         </div>
         <button id="btnCloseMobileDrawer" class="modal-close-btn" type="button" aria-label="Close menu">✕</button>
@@ -1627,11 +1638,11 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             </div>
             <div>
-              <div class="drawer-user-name" id="drawerUserName">Log In / Sign Up</div>
-              <div class="drawer-user-sub">Sync across Web, Mobile & Bot</div>
+              <div class="drawer-user-name" id="drawerUserName">Guest Listener</div>
+              <div class="drawer-user-sub">No Login Required • Local Sync</div>
             </div>
           </div>
-          <button type="button" class="btn-drawer-auth" id="btnDrawerAuthAction">Account</button>
+          <button type="button" class="btn-drawer-auth" id="btnDrawerAuthAction">Settings</button>
         </div>
 
         <!-- Navigation Group -->

@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-  <title>Spy Sec Music — Free Sovereign Lossless Audio Player & Web Music Hub</title>
-  <meta name="description" content="Spy Sec Music Web Client — Stream millions of tracks, trending Indian playlists, Bollywood, Punjabi, Arijit Singh, and 114 Quran Surahs with ultra-low latency lossless audio across Browser, Mobile App, and Discord Bot.">
-  <meta name="theme-color" content="#090A0D">
+  <title>SimpleMusic — Stream Music & Synced Lyrics Without Login</title>
+  <meta name="description" content="SimpleMusic Web & Android Player — SimpMusic-style AMOLED Material 3 streaming player for trending charts, Spotify/YouTube links, synchronized karaoke lyrics, and 114 Quran Surahs with zero login required.">
+  <meta name="theme-color" content="#000000">
   <meta property="og:title" content="Spy Sec Music — Free Sovereign Lossless Audio Player">
   <meta property="og:description" content="Stream millions of songs, trending playlists, and 114 Surahs with studio 6-band graphic equalizer and infinite Spotify radio.">
   <meta property="og:image" content="/logo.png">
@@ -25,6 +25,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <link rel="stylesheet" href="index.css?v=9.6">
+  <link rel="stylesheet" href="simpmusic.css?v=1.0">
   <script>
     (function(){
       const t = localStorage.getItem('spysec_theme') || 'dark';
@@ -213,8 +214,8 @@
       <!-- Left: Logo & History Navigation -->
       <div class="topbar-left">
         <div class="spotify-brand" id="brandLogoHome" role="button" tabindex="0" title="Return to Home (Click to navigate)">
-          <img src="logo_clean.png" alt="Spy Sec Music Logo" class="brand-logo-img">
-          <span>Spy Sec Music</span>
+          <img src="logo_clean.png" alt="SimpleMusic Logo" class="brand-logo-img">
+          <span>SimpleMusic</span>
           <span class="brand-badge">Player</span>
         </div>
 
@@ -310,7 +311,7 @@
           <div class="user-avatar-mini" id="userAvatarMini">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
           </div>
-          <span id="userNameMini">Log In / Sign Up</span>
+          <span id="userNameMini">Guest Mode</span>
         </button>
 
         <!-- Theme Switcher (Separate Dark & Light Mode Controls) -->
@@ -504,6 +505,16 @@
             </div>
           </div>
 
+          <!-- SimpMusic Quick Mood Chips -->
+          <div class="simpmusic-mood-chips" id="simpmusicMoodChips" role="tablist" aria-label="Quick Mood Filter">
+            <button type="button" class="simpmusic-mood-chip active" data-mood="all">For You</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="charts">Charts</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="bollywood">Bollywood</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="punjabi">Punjabi</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="sufi">Sufi & Chill</button>
+            <button type="button" class="simpmusic-mood-chip" data-mood="quran">Quran</button>
+          </div>
+
           <!-- Dynamic Last Played Music Continue Card -->
           <div class="resume-track-card" id="resumeTrackCard" style="display: none;">
             <div class="resume-card-left" id="resumeCardClick" title="Click to view now playing">
@@ -549,7 +560,7 @@
               </button>
               <button type="button" class="btn-taste-action btn-taste-auth" id="btnBannerAuthTrigger">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                <span id="btnBannerAuthText">Log In / Sign Up</span>
+                <span id="btnBannerAuthText">Preferences</span>
               </button>
             </div>
           </div>
@@ -1442,7 +1453,7 @@
 
         <div class="expanded-header-title">
           <span class="expanded-subhead" id="expandedSubhead">PLAYING FROM</span>
-          <span class="expanded-source-name" id="expandedSourceName">Spy Sec Music Hub</span>
+          <span class="expanded-source-name" id="expandedSourceName">SimpleMusic</span>
         </div>
 
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -1612,8 +1623,8 @@
         <div class="drawer-brand" id="drawerBrandLogo" role="button" tabindex="0" title="Return to Home">
           <img src="logo_clean.png" alt="Spy Sec Music Logo" class="brand-logo-img" onerror="this.src='logo.png'">
           <div>
-            <div class="drawer-title">Spy Sec Music</div>
-            <div class="drawer-sub">Sovereign Web Player</div>
+            <div class="drawer-title">SimpleMusic</div>
+            <div class="drawer-sub">No-Login AMOLED Player</div>
           </div>
         </div>
         <button id="btnCloseMobileDrawer" class="modal-close-btn" type="button" aria-label="Close menu">✕</button>
@@ -1627,11 +1638,11 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             </div>
             <div>
-              <div class="drawer-user-name" id="drawerUserName">Log In / Sign Up</div>
-              <div class="drawer-user-sub">Sync across Web, Mobile & Bot</div>
+              <div class="drawer-user-name" id="drawerUserName">Guest Listener</div>
+              <div class="drawer-user-sub">No Login Required • Local Sync</div>
             </div>
           </div>
-          <button type="button" class="btn-drawer-auth" id="btnDrawerAuthAction">Account</button>
+          <button type="button" class="btn-drawer-auth" id="btnDrawerAuthAction">Settings</button>
         </div>
 
         <!-- Navigation Group -->

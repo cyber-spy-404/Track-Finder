@@ -1,6 +1,6 @@
 {
   "appId": "com.cyberspy404.ahmmusic",
-  "appName": "Spy Sec Music",
+  "appName": "SimpleMusic",
   "webDir": "www",
   "server": {
     "cleartext": true,
