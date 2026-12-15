@@ -26,6 +26,7 @@ import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
+import android.util.LruCache;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -89,8 +90,9 @@ public class MediaPlaybackService extends Service {
     };
 
     private Bitmap cachedCoverBitmap = null;
-    private Bitmap previousCoverBitmap = null; // Retained until new cover finishes to avoid blank flash
+    private final LruCache<String, Bitmap> coverCache = new LruCache<>(12);
     private String lastCoverLoaded = "";
+    private String inFlightCoverUrl = "";
     private long coverLoadSequence = 0;
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock wakeLock;
@@ -292,7 +294,8 @@ public class MediaPlaybackService extends Service {
     public void updateDirectState(String title, String artist, String album, String cover, double duration, double position, boolean isPlaying, boolean buffering) {
         new Handler(Looper.getMainLooper()).post(() -> {
             boolean titleChanged = (title != null && !title.isEmpty() && !title.equals(currentTitle));
-            boolean coverChanged = (cover != null && !cover.isEmpty() && !cover.equals(currentCover));
+            final String normCover = normalizeArtworkUrl(cover);
+            boolean coverChanged = (!normCover.isEmpty() && !normCover.equals(currentCover));
 
             if (title != null && !title.isEmpty()) currentTitle = title;
             if (artist != null && !artist.isEmpty()) currentArtist = artist;
@@ -322,20 +325,15 @@ public class MediaPlaybackService extends Service {
             if (currentArtist == null || currentArtist.isEmpty()) currentArtist = "CyberSpy 404";
             if (currentAlbum == null || currentAlbum.isEmpty()) currentAlbum = "Lossless Audio";
 
-            if (titleChanged) {
-                // Track changed: move current bitmap to previousCoverBitmap so notification never shows blank.
-                // The new bitmap will replace it once downloaded (see loadCoverBitmap callback).
-                if (cachedCoverBitmap != null) {
-                    previousCoverBitmap = cachedCoverBitmap;
+            if (titleChanged || coverChanged) {
+                currentCover = normCover;
+                Bitmap hit = !normCover.isEmpty() ? coverCache.get(normCover) : null;
+                cachedCoverBitmap = hit;
+                lastCoverLoaded = (hit != null) ? normCover : "";
+                if (hit == null && !normCover.isEmpty()) {
+                    loadCoverBitmap(normCover);
                 }
-                cachedCoverBitmap = null;
-                lastCoverLoaded = "";
-            }
-
-            if (cover != null && (coverChanged || (titleChanged && !cover.isEmpty()))) {
-                currentCover = cover;
-                loadCoverBitmap(cover);
-            } else if (titleChanged && (cover == null || cover.isEmpty())) {
+            } else if (titleChanged && normCover.isEmpty()) {
                 currentCover = "";
                 cachedCoverBitmap = null;
                 lastCoverLoaded = "";
@@ -351,8 +349,9 @@ public class MediaPlaybackService extends Service {
         String album = intent.getStringExtra(EXTRA_ALBUM);
         String cover = intent.getStringExtra(EXTRA_COVER);
 
+        final String normCover = normalizeArtworkUrl(cover);
         boolean titleChanged = (title != null && !title.isEmpty() && !title.equals(currentTitle));
-        boolean coverChanged = (cover != null && !cover.isEmpty() && !cover.equals(currentCover));
+        boolean coverChanged = (!normCover.isEmpty() && !normCover.equals(currentCover));
 
         if (title != null && !title.isEmpty()) currentTitle = title;
         if (artist != null && !artist.isEmpty()) currentArtist = artist;
@@ -379,22 +378,19 @@ public class MediaPlaybackService extends Service {
             }
         }
 
-        if (currentTitle == null || currentTitle.isEmpty()) currentTitle = "Spy Sec Music";
-        if (currentArtist == null || currentArtist.isEmpty()) currentArtist = "CyberSpy 404";
+        if (currentTitle == null || currentTitle.isEmpty()) currentTitle = "SimpleMusic";
+        if (currentArtist == null || currentArtist.isEmpty()) currentArtist = "SimpleMusic";
         if (currentAlbum == null || currentAlbum.isEmpty()) currentAlbum = "Lossless Audio";
 
-        if (titleChanged) {
-            if (cachedCoverBitmap != null) {
-                previousCoverBitmap = cachedCoverBitmap;
+        if (titleChanged || coverChanged) {
+            currentCover = normCover;
+            Bitmap hit = !normCover.isEmpty() ? coverCache.get(normCover) : null;
+            cachedCoverBitmap = hit;
+            lastCoverLoaded = (hit != null) ? normCover : "";
+            if (hit == null && !normCover.isEmpty()) {
+                loadCoverBitmap(normCover);
             }
-            cachedCoverBitmap = null;
-            lastCoverLoaded = "";
-        }
-
-        if (cover != null && (coverChanged || (titleChanged && !cover.isEmpty()))) {
-            currentCover = cover;
-            loadCoverBitmap(cover);
-        } else if (titleChanged && (cover == null || cover.isEmpty())) {
+        } else if (titleChanged && normCover.isEmpty()) {
             currentCover = "";
             cachedCoverBitmap = null;
             lastCoverLoaded = "";
@@ -408,36 +404,44 @@ public class MediaPlaybackService extends Service {
      * so the bitmap is ready (or nearly so) when updateMediaState arrives.
      */
     public void preloadCover(String coverUrl) {
-        if (coverUrl == null || coverUrl.isEmpty()) return;
-        if (coverUrl.equals(lastCoverLoaded) && cachedCoverBitmap != null) return;
-        // Warm-start the download; actual commit happens inside loadCoverBitmap callback
-        new Handler(Looper.getMainLooper()).post(() -> loadCoverBitmap(coverUrl));
+        final String normUrl = normalizeArtworkUrl(coverUrl);
+        if (normUrl.isEmpty()) return;
+        if (coverCache.get(normUrl) != null) return;
+        if (normUrl.equals(inFlightCoverUrl)) return;
+        new Handler(Looper.getMainLooper()).post(() -> loadCoverBitmap(normUrl));
     }
 
     private void loadCoverBitmap(String coverUrl) {
-        if (coverUrl == null || coverUrl.isEmpty()) {
+        final String normUrl = normalizeArtworkUrl(coverUrl);
+        if (normUrl.isEmpty()) {
             cachedCoverBitmap = null;
             lastCoverLoaded = "";
+            inFlightCoverUrl = "";
             new Handler(Looper.getMainLooper()).post(this::publishPlaybackState);
             return;
         }
 
-        if (coverUrl.equals(lastCoverLoaded) && cachedCoverBitmap != null) {
+        Bitmap cached = coverCache.get(normUrl);
+        if (cached != null) {
+            cachedCoverBitmap = cached;
+            lastCoverLoaded = normUrl;
+            inFlightCoverUrl = "";
             new Handler(Looper.getMainLooper()).post(this::publishPlaybackState);
             return;
         }
 
-        // Don't clear cachedCoverBitmap here — previousCoverBitmap already holds the old one
-        // so notification continues to show the previous track's art while the new one downloads.
+        if (normUrl.equals(inFlightCoverUrl)) {
+            return;
+        }
+
+        inFlightCoverUrl = normUrl;
         final long thisSeq = ++coverLoadSequence;
-        // Post state immediately so Android sees the title/artist update even before image arrives
-        new Handler(Looper.getMainLooper()).post(this::publishPlaybackState);
 
         imageExecutor.execute(() -> {
             Bitmap bmp = null;
             try {
-                if (coverUrl.startsWith("http://") || coverUrl.startsWith("https://")) {
-                    String currentUrl = coverUrl;
+                if (normUrl.startsWith("http://") || normUrl.startsWith("https://")) {
+                    String currentUrl = normUrl;
                     int redirects = 0;
                     HttpURLConnection connection = null;
 
@@ -488,8 +492,8 @@ public class MediaPlaybackService extends Service {
                             }
                         }
                     }
-                } else if (coverUrl.startsWith("file:///android_asset/")) {
-                    String assetPath = coverUrl.replace("file:///android_asset/", "");
+                } else if (normUrl.startsWith("file:///android_asset/")) {
+                    String assetPath = normUrl.replace("file:///android_asset/", "");
                     try (InputStream is = getAssets().open(assetPath)) {
                         bmp = BitmapFactory.decodeStream(is);
                     } catch (Exception e) {
@@ -500,10 +504,10 @@ public class MediaPlaybackService extends Service {
                         }
                     }
                 } else {
-                    try (InputStream is = getAssets().open("public/" + coverUrl)) {
+                    try (InputStream is = getAssets().open("public/" + normUrl)) {
                         bmp = BitmapFactory.decodeStream(is);
                     } catch (Exception e) {
-                        try (InputStream is = getAssets().open(coverUrl)) {
+                        try (InputStream is = getAssets().open(normUrl)) {
                             bmp = BitmapFactory.decodeStream(is);
                         } catch (Exception ignored2) {}
                     }
@@ -529,23 +533,18 @@ public class MediaPlaybackService extends Service {
                 }
             }
 
-            if (bmp == null) {
-                try {
-                    bmp = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
-                } catch (Exception ignored) {}
-            }
-
             final Bitmap finalBmp = bmp;
             new Handler(Looper.getMainLooper()).post(() -> {
-                // Ignore stale out-of-order downloads from earlier skipped tracks
-                if (thisSeq == coverLoadSequence) {
+                if (normUrl.equals(inFlightCoverUrl)) {
+                    inFlightCoverUrl = "";
+                }
+                if (finalBmp != null) {
+                    coverCache.put(normUrl, finalBmp);
+                }
+                // Apply to active state if this is still the current request OR matches active normalized cover
+                if (thisSeq == coverLoadSequence || normUrl.equals(normalizeArtworkUrl(currentCover))) {
                     cachedCoverBitmap = finalBmp;
-                    lastCoverLoaded = coverUrl;
-                    // Release the retained previous bitmap now that new one is ready
-                    if (previousCoverBitmap != null && previousCoverBitmap != finalBmp) {
-                        previousCoverBitmap.recycle();
-                        previousCoverBitmap = null;
-                    }
+                    lastCoverLoaded = (finalBmp != null) ? normUrl : "";
                     publishPlaybackState();
                 }
             });
@@ -586,8 +585,8 @@ public class MediaPlaybackService extends Service {
             }
         }
 
-        // Use cached bitmap if available; fall back to previousCoverBitmap or launcher icon to avoid blank flash.
-        Bitmap artBitmap = cachedCoverBitmap != null ? cachedCoverBitmap : previousCoverBitmap;
+        // Use cachedCoverBitmap for current song only (never reuse previous track's bitmap).
+        Bitmap artBitmap = cachedCoverBitmap;
         if (artBitmap != null) {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artBitmap);
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artBitmap);
@@ -708,8 +707,8 @@ public class MediaPlaybackService extends Service {
             builder.setSubText(null);
         }
 
-        // Use cached bitmap; if still downloading, fall back to previous track's art to avoid blank flash
-        Bitmap notifArt = cachedCoverBitmap != null ? cachedCoverBitmap : previousCoverBitmap;
+        // Use current track's cover bitmap only (never fall back to previous track's artwork)
+        Bitmap notifArt = cachedCoverBitmap;
         if (notifArt != null) {
             builder.setLargeIcon(notifArt);
         } else {
