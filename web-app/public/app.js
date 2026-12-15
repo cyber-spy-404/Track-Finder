@@ -1665,7 +1665,7 @@ const YouTubeAudioEngine = {
     this.isPlaying = false;
     this.stopProgressTimer();
     if (typeof BrowserPlayer !== "undefined") {
-      BrowserPlayer.onError({ target: { error: { message: `YouTube error code ${event.data}` } } });
+      BrowserPlayer.onError({ target: { error: { code: 4, isYtIframe: true, message: `YouTube error code ${event.data}` } } });
     }
   }
 };
@@ -1953,29 +1953,13 @@ const BrowserPlayer = {
     }
     if (typeof updateRadioUI === "function") updateRadioUI();
 
-    const ytVideoId = extractYouTubeVideoId(track);
-    if (ytVideoId) {
-      console.log(`[Audio Engine] Direct Client YouTube Player activated for video: ${ytVideoId}`);
-      this.isUsingYt = true;
-      if (this.audio) {
-        try {
-          this.audio.pause();
-          this.audio.src = "";
-        } catch (_) {}
-      }
-      this._isChangingTrack = false;
-      this._consecutiveSkipCount = 0;
-      this.currentTrack = track;
-      YouTubeAudioEngine.loadAndPlay(ytVideoId);
-      updateUIWithTrack(track, true);
-      this.updateMediaSession(track, true);
-      this.reportState();
-      showToast(`▶ Playing: ${track.title}`);
-      return;
-    }
-
     this.isUsingYt = false;
     YouTubeAudioEngine.stop();
+    track._errorRetryCount = 0;
+    track._fallbackAttempted = false;
+    track._saavnRecoveryTried = false;
+    track._ytIframeTried = false;
+    track._proxyRetryAfterIframe = false;
 
     const isExplicitYt = Boolean(
       (track.url && isYouTubeUrl(track.url)) ||
@@ -1983,6 +1967,7 @@ const BrowserPlayer = {
       (track.uri && isYouTubeUrl(track.uri)) ||
       (track.proxyStreamUrl && isYouTubeUrl(track.proxyStreamUrl)) ||
       track.source === "youtube" ||
+      track.source === "ytmusic" ||
       (typeof track.id === "string" && (track.id.startsWith("yt-") || track.id.startsWith("yt_"))) ||
       (typeof currentActivePlaylist !== "undefined" && currentActivePlaylist && (currentActivePlaylist.source === "youtube" || String(currentActivePlaylist.id).startsWith("yt") || String(currentActivePlaylist.id).startsWith("PL")))
     );
@@ -2008,11 +1993,15 @@ const BrowserPlayer = {
       }
     }
 
-    // YouTube tracks always stream via the local/server audio proxy
-    if (isExplicitYt && !track.proxyStreamUrl) {
-      const ytTarget = track.url || track.query || (track.id?.startsWith("yt-") ? `https://www.youtube.com/watch?v=${track.id.replace(/^yt-/, "")}` : null);
+    // YouTube / YTMusic proxy URL: include title & artist hints for fast backend studio fallback if needed
+    if (isExplicitYt && !isDirectPlayableAudioUrl(track.streamUrl)) {
+      const ytTarget = (track.url && isYouTubeUrl(track.url)) ? track.url :
+                       ((track.query && isYouTubeUrl(track.query)) ? track.query :
+                       (track.id?.startsWith("yt-") ? `https://www.youtube.com/watch?v=${track.id.replace(/^yt-/, "")}` : null));
       if (ytTarget) {
-        track.proxyStreamUrl = `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(ytTarget)}`;
+        const hintT = encodeURIComponent(track.title || "");
+        const hintA = encodeURIComponent(track.author || track.artist || "");
+        track.proxyStreamUrl = `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(ytTarget)}&title=${hintT}&artist=${hintA}`;
       }
     }
 
@@ -2147,7 +2136,12 @@ const BrowserPlayer = {
           this.updateMediaSession(track, false, true);
 
           const resolvedYtId = extractYouTubeVideoId(track);
-          if (resolvedYtId) {
+          const hasDirectAudio = Boolean(
+            (track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl) && !track.streamUrl.includes("/api/stream-audio")) ||
+            (track.rawStreamUrl && isDirectPlayableAudioUrl(track.rawStreamUrl) && !track.rawStreamUrl.includes("/api/stream-audio")) ||
+            track.proxyStreamUrl
+          );
+          if (resolvedYtId && !hasDirectAudio && window.location?.protocol !== "file:") {
             console.log(`[Audio Engine] Direct Client YouTube Player activated after resolve for: ${resolvedYtId}`);
             this.isUsingYt = true;
             if (this.audio) {
@@ -2214,21 +2208,21 @@ const BrowserPlayer = {
     this.currentTrack = track;
 
     // High-Fidelity Audio Stream Pipeline:
-    // Direct CDN streams (Saavn CDN / Quranic Audio) are loaded directly with zero proxy overhead for blazing fast playback.
-    // If direct CDN is unavailable or proxyStreamUrl is direct, fall back to same-origin /api/stream-audio.
+    // Direct CDN streams (Saavn CDN / Quranic Audio) always load directly with zero proxy overhead for blazing fast playback.
     let src = null;
-    if (track.source === "youtube" || isExplicitYt) {
-      // YouTube audio always streams via server audio proxy to bypass googlevideo 403 Forbidden & IP restrictions
+    if (track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl)) {
+      src = track.streamUrl;
+    } else if (track.rawStreamUrl && isDirectPlayableAudioUrl(track.rawStreamUrl)) {
+      src = track.rawStreamUrl;
+    } else if (track.source === "youtube" || track.source === "ytmusic" || isExplicitYt) {
       const ytTarget = (track.url && isYouTubeUrl(track.url)) ? track.url :
                        ((track.query && isYouTubeUrl(track.query)) ? track.query :
                        ((track.id?.startsWith("yt-")) ? `https://www.youtube.com/watch?v=${track.id.replace(/^yt-/, "")}` : null));
-      src = resolveApiUrl(track.proxyStreamUrl || (ytTarget ? `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(ytTarget)}` : null));
-    } else if (track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl)) {
-      src = track.streamUrl;
+      const hintT = encodeURIComponent(track.title || "");
+      const hintA = encodeURIComponent(track.author || track.artist || "");
+      src = resolveApiUrl(track.proxyStreamUrl || (ytTarget ? `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(ytTarget)}&title=${hintT}&artist=${hintA}` : null));
     } else if (track.proxyStreamUrl && isDirectPlayableAudioUrl(track.proxyStreamUrl)) {
       src = resolveApiUrl(track.proxyStreamUrl);
-    } else if (track.rawStreamUrl && isDirectPlayableAudioUrl(track.rawStreamUrl)) {
-      src = track.rawStreamUrl;
     } else if (track.proxyStreamUrl) {
       src = resolveApiUrl(track.proxyStreamUrl);
     } else if (track.url) {
@@ -3295,90 +3289,92 @@ const BrowserPlayer = {
     }
 
     const track = this.currentTrack;
+    const isFromYtIframe = Boolean(e?.target?.error?.isYtIframe);
     track._errorRetryCount = (track._errorRetryCount || 0) + 1;
 
-    // Retry Strategy 1: Attempt alternate stream source ONCE only (switch between proxy and direct CDN)
-    if (track._errorRetryCount === 1) {
-      if (this.audio?.src && this.audio.src.includes("/api/stream-audio") && track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl)) {
+    const isYt = Boolean(
+      track.source === "youtube" ||
+      track.source === "ytmusic" ||
+      (track.url && isYouTubeUrl(track.url)) ||
+      (track.query && isYouTubeUrl(track.query)) ||
+      (track.proxyStreamUrl && isYouTubeUrl(track.proxyStreamUrl)) ||
+      (typeof track.id === "string" && (track.id.startsWith("yt-") || track.id.startsWith("yt_")))
+    );
+
+    // Retry Strategy 1: If proxy failed on HTML5 <audio>, try direct CDN stream if present
+    if (!isFromYtIframe && track._errorRetryCount === 1) {
+      if (this.audio?.src && this.audio.src.includes("/api/stream-audio") && track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl) && !track.streamUrl.includes("/api/stream-audio")) {
         console.log("Audio proxy failed, attempting direct CDN stream...");
         try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
+        this.isUsingYt = false;
         this.audio.src = track.streamUrl;
-        this.audio.currentTime = 0;
-        this.audio.play().catch(() => {});
-        return;
-      } else if (this.audio?.src && !this.audio.src.includes("/api/stream-audio") && track.streamUrl) {
-        console.log("Direct stream failed, attempting server audio proxy...");
-        try { this.audio.crossOrigin = "anonymous"; } catch (_) {}
-        this.audio.src = resolveApiUrl(`/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(track.streamUrl)}&t=${Date.now()}`);
         this.audio.currentTime = 0;
         this.audio.play().catch(() => {});
         return;
       }
     }
 
-    // Retry Strategy 2: If primary failed, re-resolve with clean query once
-    if (!track._fallbackAttempted) {
+    // Retry Strategy 2: Quran recovery or JioSaavn clean studio text-match recovery (NEVER loop back on rawYtUrl!)
+    const isTransTrack = isTranslationOrTafsir(track.title || "") || isTranslationOrTafsir(track.author || "") || isTranslationOrTafsir(track.artist || "") || isTranslationOrTafsir(track.query || "");
+    const surahInfo = (!isYt && !isTransTrack && track.source === "quran") ? (resolveSurahInfo(track.title) || resolveSurahInfo(track.query)) : null;
+    if (!track._fallbackAttempted && surahInfo) {
       track._fallbackAttempted = true;
-      const isYt = Boolean(
-        track.source === "youtube" ||
-        (track.url && isYouTubeUrl(track.url)) ||
-        (track.query && isYouTubeUrl(track.query)) ||
-        (track.proxyStreamUrl && isYouTubeUrl(track.proxyStreamUrl)) ||
-        (typeof track.id === "string" && (track.id.startsWith("yt-") || track.id.startsWith("yt_")))
-      );
-      const isTransTrack = isTranslationOrTafsir(track.title || "") || isTranslationOrTafsir(track.author || "") || isTranslationOrTafsir(track.artist || "") || isTranslationOrTafsir(track.query || "");
-      const surahInfo = (!isYt && !isTransTrack && track.source === "quran") ? (resolveSurahInfo(track.title) || resolveSurahInfo(track.query)) : null;
-      if (surahInfo) {
-        console.log(`[Audio Engine] Recovering Surah via direct Quran CDN: Surah ${surahInfo.name}`);
-        const padNum = String(surahInfo.number).padStart(3, "0");
-        const cdn = `https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/${padNum}.mp3`;
-        track.streamUrl = cdn;
-        track.rawStreamUrl = cdn;
-        track.source = "quran";
-        track.filterMode = "strict";
-        track.proxyStreamUrl = `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(cdn)}`;
-        try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-        this.audio.src = cdn;
-        this.audio.currentTime = 0;
-        this.audio.play().catch(() => {
-          this.audio.src = resolveApiUrl(track.proxyStreamUrl);
-          this.audio.play().catch(() => this.handlePlaybackFailure(track));
-        });
-        return;
-      }
+      const padNum = String(surahInfo.number).padStart(3, "0");
+      const cdn = `https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/${padNum}.mp3`;
+      track.streamUrl = cdn;
+      this.isUsingYt = false;
+      try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
+      this.audio.src = cdn;
+      this.audio.currentTime = 0;
+      this.audio.play().catch(() => this.handlePlaybackFailure(track));
+      return;
+    }
 
+    if (!track._saavnRecoveryTried) {
+      track._saavnRecoveryTried = true;
       const isIslamic = isIslamicTrack(track);
       const cleanTitle = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").trim();
       const cleanArtist = (track.author || track.artist || "").replace(/\u00A0/g, " ").split(/[,&x/]|feat\.|ft\./i)[0].trim();
-      const rawYtUrl = (track.url && isYouTubeUrl(track.url)) ? track.url : ((track.query && isYouTubeUrl(track.query)) ? track.query : null);
-      const query = rawYtUrl || (cleanArtist ? `${cleanTitle} ${cleanArtist}` : cleanTitle);
-      console.log(`Re-resolving fallback audio for: ${query}`);
-      const fallbackUrl = rawYtUrl
-        ? `/api/resolve-track?q=${encodeURIComponent(query)}&channel=${encodeURIComponent(activeSystemChannel)}`
-        : (isIslamic
-            ? `/api/resolve-track?q=${encodeURIComponent(query)}&filterMode=strict&channel=${encodeURIComponent(activeSystemChannel)}`
-            : `/api/resolve-track?q=${encodeURIComponent(query)}&filterMode=filterless&channel=${encodeURIComponent(activeSystemChannel)}&forceSaavn=true`);
-      fetch(resolveApiUrl(fallbackUrl))
-        .then(r => r.json())
-        .then(d => {
-          if (d.success && d.track && (d.track.streamUrl || d.track.proxyStreamUrl)) {
-            track.streamUrl = d.track.streamUrl;
-            track.proxyStreamUrl = d.track.proxyStreamUrl;
-            const isYtTrack = d.track.source === "youtube" || isYt || isYouTubeUrl(d.track.streamUrl || "") || isYouTubeUrl(query);
-            const chosenSrc = (isYtTrack && d.track.proxyStreamUrl)
-              ? resolveApiUrl(d.track.proxyStreamUrl)
-              : (d.track.streamUrl ? (isDirectPlayableAudioUrl(d.track.streamUrl) ? d.track.streamUrl : resolveApiUrl(d.track.proxyStreamUrl || `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(d.track.streamUrl)}`)) : resolveApiUrl(d.track.proxyStreamUrl));
-            try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-            this.audio.src = chosenSrc;
-            this.audio.currentTime = 0;
-            this.audio.play().catch(() => {});
-          } else {
-            this.handlePlaybackFailure(track);
-          }
-        })
-        .catch(() => {
-          this.handlePlaybackFailure(track);
-        });
+      const cleanQuery = (cleanArtist && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase())) ? `${cleanTitle} ${cleanArtist}` : cleanTitle;
+
+      if (cleanQuery && !isIslamic) {
+        const fallbackUrl = `/api/resolve-track?q=${encodeURIComponent(cleanQuery)}&title=${encodeURIComponent(cleanTitle)}&artist=${encodeURIComponent(cleanArtist)}&filterMode=filterless&channel=${encodeURIComponent(activeSystemChannel)}&forceSaavn=true`;
+        fetch(resolveApiUrl(fallbackUrl))
+          .then(r => r.json())
+          .then(d => {
+            if (d.success && d.track && d.track.streamUrl && isDirectPlayableAudioUrl(d.track.streamUrl) && !d.track.streamUrl.includes("youtube.com")) {
+              track.streamUrl = d.track.streamUrl;
+              track.proxyStreamUrl = d.track.proxyStreamUrl;
+              this.isUsingYt = false;
+              YouTubeAudioEngine.stop();
+              try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
+              this.audio.src = d.track.streamUrl;
+              this.audio.currentTime = 0;
+              this.audio.play().catch(() => this.onError({ target: { error: { code: 4 } } }));
+            } else {
+              const ytId = extractYouTubeVideoId(track);
+              if (ytId && !track._ytIframeTried && window.location?.protocol !== "file:") {
+                track._ytIframeTried = true;
+                this.isUsingYt = true;
+                if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
+                YouTubeAudioEngine.loadAndPlay(ytId);
+              } else {
+                this.handlePlaybackFailure(track);
+              }
+            }
+          })
+          .catch(() => this.handlePlaybackFailure(track));
+        return;
+      }
+    }
+
+    // Retry Strategy 3: Embedded YouTube IFrame Player fallback on web HTTP/HTTPS if audio element failed
+    const ytId = extractYouTubeVideoId(track);
+    if (!isFromYtIframe && ytId && !track._ytIframeTried && window.location?.protocol !== "file:") {
+      track._ytIframeTried = true;
+      this.isUsingYt = true;
+      if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
+      YouTubeAudioEngine.loadAndPlay(ytId);
       return;
     }
 

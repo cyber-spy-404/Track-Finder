@@ -87,16 +87,37 @@ async function searchYouTubeMulti(query, limit = 20) {
     return [directSurahTrack];
   }
 
-  // Fast path 0: Real YouTube Music InnerTube Search (~250ms, official YTM catalog)
+  // Fast path 0: Real YouTube Music InnerTube Search + JioSaavn 320kbps AAC CDN enrichment in parallel
   try {
-    const ytmSongs = await ytmBackend.searchYtm(cleanQ, "songs", limit);
-    if (Array.isArray(ytmSongs) && ytmSongs.length > 0) {
-      ytmSongs.sort((a, b) =>
-        ytmBackend.scoreTrackSearchRelevance(cleanQ, b.title, b.author || "", "ytmusic") -
-        ytmBackend.scoreTrackSearchRelevance(cleanQ, a.title, a.author || "", "ytmusic")
+    const isIslamicQ = isIslamicQuery(cleanQ);
+    const [ytmSongs, saavnSongs] = await Promise.all([
+      ytmBackend.searchYtm(cleanQ, "songs", limit).catch(() => []),
+      isIslamicQ ? Promise.resolve([]) : searchJioSaavn(cleanQ, Math.min(limit, 10)).catch(() => [])
+    ]);
+    const pool = [];
+    const badSuffixRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano version|music box)\b/i;
+    const validSaavn = (saavnSongs || []).filter(s => s && s.title && s.streamUrl);
+
+    for (const t of (ytmSongs || [])) {
+      if (!t || !t.title) continue;
+      const saavnMatch = validSaavn.find(s =>
+        !badSuffixRe.test(`${s.title} ${s.author}`) &&
+        isJioSaavnResultRelevant(cleanQ, s.title, t.title, t.author || "")
       );
-      searchCache.set(cacheKey, { time: Date.now(), results: ytmSongs });
-      return ytmSongs.slice(0, limit);
+      pool.push({
+        ...t,
+        ...(saavnMatch ? { streamUrl: saavnMatch.streamUrl, rawStreamUrl: saavnMatch.streamUrl } : {}),
+        _score: ytmBackend.scoreTrackSearchRelevance(cleanQ, t.title, t.author || "", "ytmusic")
+      });
+    }
+    for (const s of (saavnSongs || [])) {
+      if (!s || !s.title) continue;
+      pool.push({ ...s, _score: ytmBackend.scoreTrackSearchRelevance(cleanQ, s.title, s.author || "", "jiosaavn") });
+    }
+    if (pool.length > 0) {
+      pool.sort((a, b) => (b._score || 0) - (a._score || 0));
+      searchCache.set(cacheKey, { time: Date.now(), results: pool });
+      return pool.slice(0, limit);
     }
   } catch (_) {}
 
