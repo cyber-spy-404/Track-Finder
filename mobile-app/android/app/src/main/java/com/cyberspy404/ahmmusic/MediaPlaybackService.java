@@ -16,6 +16,7 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -80,6 +81,7 @@ public class MediaPlaybackService extends Service {
     private float playbackSpeed = 1.0f;
     private boolean isCurrentlyPlaying = false;
     private boolean isBuffering = false;
+    private boolean keepAliveForSession = false;
     private final BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -99,9 +101,40 @@ public class MediaPlaybackService extends Service {
     private long lastCoverAttemptAt = 0L;
     private final ExecutorService imageExecutor = Executors.newFixedThreadPool(3);
     private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
 
     public static MediaPlaybackService getInstance() {
         return instance;
+    }
+
+    public static boolean isActivelyPlaying() {
+        return instance != null && (instance.isCurrentlyPlaying || instance.isBuffering || instance.keepAliveForSession);
+    }
+
+    public void setKeepAliveForSession(boolean keepAlive) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            this.keepAliveForSession = keepAlive;
+            updatePowerAndWifiLocks();
+        });
+    }
+
+    private void updatePowerAndWifiLocks() {
+        boolean shouldHold = isCurrentlyPlaying || isBuffering || keepAliveForSession;
+        if (shouldHold) {
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                try { wakeLock.acquire(12 * 60 * 60 * 1000L); } catch (Exception ignored) {}
+            }
+            if (wifiLock != null && !wifiLock.isHeld()) {
+                try { wifiLock.acquire(); } catch (Exception ignored) {}
+            }
+        } else {
+            if (wakeLock != null && wakeLock.isHeld()) {
+                try { wakeLock.release(); } catch (Exception ignored) {}
+            }
+            if (wifiLock != null && wifiLock.isHeld()) {
+                try { wifiLock.release(); } catch (Exception ignored) {}
+            }
+        }
     }
 
     @Override
@@ -116,6 +149,14 @@ public class MediaPlaybackService extends Service {
             if (pm != null) {
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SpySecMusic:PlaybackWakeLock");
                 wakeLock.setReferenceCounted(false);
+            }
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                int lockMode = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                wifiLock = wm.createWifiLock(lockMode, "SpySecMusic:WifiLock");
+                wifiLock.setReferenceCounted(false);
             }
         } catch (Exception ignored) {}
 
@@ -250,6 +291,9 @@ public class MediaPlaybackService extends Service {
                 break;
             case ACTION_STOP:
                 isCurrentlyPlaying = false;
+                isBuffering = false;
+                keepAliveForSession = false;
+                updatePowerAndWifiLocks();
                 abandonAudioFocus();
                 MainActivity.dispatchMediaAction("stop", 0);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -267,6 +311,7 @@ public class MediaPlaybackService extends Service {
     public void setBuffering(boolean buffering) {
         new Handler(Looper.getMainLooper()).post(() -> {
             this.isBuffering = buffering;
+            updatePowerAndWifiLocks();
             publishPlaybackState();
         });
     }
@@ -313,16 +358,10 @@ public class MediaPlaybackService extends Service {
             }
             isCurrentlyPlaying = isPlaying;
             isBuffering = buffering;
-
-            if (isCurrentlyPlaying) {
-                if (wakeLock != null && !wakeLock.isHeld()) {
-                    try { wakeLock.acquire(12 * 60 * 60 * 1000L); } catch (Exception ignored) {}
-                }
-            } else {
-                if (wakeLock != null && wakeLock.isHeld()) {
-                    try { wakeLock.release(); } catch (Exception ignored) {}
-                }
+            if (isPlaying) {
+                keepAliveForSession = true;
             }
+            updatePowerAndWifiLocks();
 
             if (currentTitle == null || currentTitle.isEmpty()) currentTitle = "Spy Sec Music";
             if (currentArtist == null || currentArtist.isEmpty()) currentArtist = "CyberSpy 404";
@@ -377,16 +416,10 @@ public class MediaPlaybackService extends Service {
         }
         isCurrentlyPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, false);
         isBuffering = intent.getBooleanExtra(EXTRA_IS_BUFFERING, false);
-
         if (isCurrentlyPlaying) {
-            if (wakeLock != null && !wakeLock.isHeld()) {
-                try { wakeLock.acquire(12 * 60 * 60 * 1000L); } catch (Exception ignored) {}
-            }
-        } else {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                try { wakeLock.release(); } catch (Exception ignored) {}
-            }
+            keepAliveForSession = true;
         }
+        updatePowerAndWifiLocks();
 
         if (currentTitle == null || currentTitle.isEmpty()) currentTitle = "SimpleMusic";
         if (currentArtist == null || currentArtist.isEmpty()) currentArtist = "SimpleMusic";
@@ -847,6 +880,9 @@ public class MediaPlaybackService extends Service {
         abandonAudioFocus();
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}
+        }
+        if (wifiLock != null && wifiLock.isHeld()) {
+            try { wifiLock.release(); } catch (Exception ignored) {}
         }
         if (mediaSession != null) {
             mediaSession.setActive(false);

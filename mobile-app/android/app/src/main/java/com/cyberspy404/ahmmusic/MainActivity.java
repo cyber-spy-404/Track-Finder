@@ -79,6 +79,30 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private static class BackgroundAudioWebView extends WebView {
+        public BackgroundAudioWebView(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            if (visibility != View.VISIBLE && MediaPlaybackService.isActivelyPlaying()) {
+                super.onWindowVisibilityChanged(View.VISIBLE);
+                return;
+            }
+            super.onWindowVisibilityChanged(visibility);
+        }
+
+        @Override
+        protected void dispatchWindowVisibilityChanged(int visibility) {
+            if (visibility != View.VISIBLE && MediaPlaybackService.isActivelyPlaying()) {
+                super.dispatchWindowVisibilityChanged(View.VISIBLE);
+                return;
+            }
+            super.dispatchWindowVisibilityChanged(visibility);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -100,7 +124,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        webView = new WebView(this);
+        webView = new BackgroundAudioWebView(this);
         webView.setFitsSystemWindows(true);
         setContentView(webView);
 
@@ -430,6 +454,14 @@ public class MainActivity extends AppCompatActivity {
                 }
             } catch (Exception e) {
                 e.printStackTrace();
+            }
+        }
+
+        @JavascriptInterface
+        public void setKeepAlive(boolean active) {
+            MediaPlaybackService service = MediaPlaybackService.getInstance();
+            if (service != null) {
+                service.setKeepAliveForSession(active);
             }
         }
 
@@ -920,6 +952,35 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         // Do NOT call webView.onPause(). Background audio playback, queue transitions,
         // and media bridge updates must continue running uninterrupted when the screen is locked or app is minimized.
+        if (webView != null && MediaPlaybackService.isActivelyPlaying()) {
+            try {
+                webView.resumeTimers();
+            } catch (Exception ignored) {}
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (webView != null && MediaPlaybackService.isActivelyPlaying()) {
+                    try {
+                        webView.evaluateJavascript("if (window.BrowserPlayer && typeof window.BrowserPlayer.ensureBackgroundPlayback === 'function') { window.BrowserPlayer.ensureBackgroundPlayback(); }", null);
+                    } catch (Exception ignored) {}
+                }
+            }, 180);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (webView != null && MediaPlaybackService.isActivelyPlaying()) {
+            try {
+                webView.resumeTimers();
+            } catch (Exception ignored) {}
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (webView != null && MediaPlaybackService.isActivelyPlaying()) {
+                    try {
+                        webView.evaluateJavascript("if (window.BrowserPlayer && typeof window.BrowserPlayer.ensureBackgroundPlayback === 'function') { window.BrowserPlayer.ensureBackgroundPlayback(); }", null);
+                    } catch (Exception ignored) {}
+                }
+            }, 220);
+        }
     }
 
     @Override

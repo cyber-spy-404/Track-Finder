@@ -1708,7 +1708,15 @@ const YouTubeAudioEngine = {
       this.isPlaying = false;
       this.clearLoadTimeout();
       this.stopProgressTimer();
-      if (typeof BrowserPlayer !== "undefined") BrowserPlayer.onPause();
+      if (typeof BrowserPlayer !== "undefined") {
+        const recentHide = (Date.now() - (BrowserPlayer._lastVisibilityChangeAt || 0)) < 2500;
+        if (BrowserPlayer.isUsingYt && BrowserPlayer.currentTrack && !BrowserPlayer._userExplicitlyPaused && !BrowserPlayer._isChangingTrack && (document.hidden || recentHide)) {
+          console.log("[YouTubeAudioEngine] Auto-resuming unintentional background/minimize pause.");
+          setTimeout(() => BrowserPlayer.ensureBackgroundPlayback(), 120);
+          return;
+        }
+        BrowserPlayer.onPause();
+      }
     } else if (event.data === (PS?.ENDED ?? 0)) {
       this.isPlaying = false;
       this.clearLoadTimeout();
@@ -1785,7 +1793,10 @@ const BrowserPlayer = {
       }, 28000);
     }
 
-    updatePlayPauseIcons(!this.audio?.paused);
+    const effectivePlaying = this.isUsingYt
+      ? (!this._userExplicitlyPaused && (YouTubeAudioEngine.isPlaying || Boolean(this.currentTrack)))
+      : !this.audio?.paused;
+    updatePlayPauseIcons(effectivePlaying);
 
     // Sync with Native Android Bridge for notification bar progress bar & MediaSessionCompat
     if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.setBuffering === "function") {
@@ -1796,7 +1807,24 @@ const BrowserPlayer = {
       }
     }
 
-    this.updateMediaSession(this.currentTrack, !this.audio?.paused, buffering);
+    this.updateMediaSession(this.currentTrack, effectivePlaying, buffering);
+  },
+
+  ensureBackgroundPlayback() {
+    if (!this.currentTrack || this._userExplicitlyPaused || this._isChangingTrack) return;
+    try { window.AndroidAudioBridge?.setKeepAlive?.(true); } catch (_) {}
+    if (this.isUsingYt) {
+      if (!YouTubeAudioEngine.isPlaying) {
+        console.log("[Audio Engine] Resuming YouTube audio after minimize/visibility transition.");
+        YouTubeAudioEngine.play();
+        this.updateMediaSession(this.currentTrack, true, false);
+      }
+    } else if (this.audio && this.audio.getAttribute("src") && this.audio.paused && !this.audio.ended) {
+      console.log("[Audio Engine] Resuming HTML5 audio after minimize/visibility transition.");
+      this.audio.play().then(() => {
+        this.updateMediaSession(this.currentTrack, true, false);
+      }).catch(() => {});
+    }
   },
 
   init() {
@@ -1823,9 +1851,35 @@ const BrowserPlayer = {
     this.audio.addEventListener("timeupdate", () => this.onTimeUpdate());
     this.audio.addEventListener("loadedmetadata", () => this.onLoadedMetadata());
     this.audio.addEventListener("play", () => this.onPlay());
-    this.audio.addEventListener("pause", () => this.onPause());
+    this.audio.addEventListener("pause", () => {
+      const recentHide = (Date.now() - (this._lastVisibilityChangeAt || 0)) < 2500;
+      if (!this.isUsingYt && this.currentTrack && !this._userExplicitlyPaused && !this._isChangingTrack && !this.audio?.ended && (document.hidden || recentHide)) {
+        console.log("[Audio Engine] Ignoring unintentional minimize pause on HTML5 audio, resuming...");
+        setTimeout(() => this.ensureBackgroundPlayback(), 120);
+        return;
+      }
+      this.onPause();
+    });
     this.audio.addEventListener("ended", () => this.onEnded());
     this.audio.addEventListener("error", (e) => this.onError(e));
+
+    // Keep track of visibility transitions so minimize/screen-lock pauses can be detected & resumed immediately
+    if (!this._visibilityListenersBound && typeof document !== "undefined") {
+      this._visibilityListenersBound = true;
+      const onHideOrBlur = () => {
+        this._lastVisibilityChangeAt = Date.now();
+        if (this.currentTrack && !this._userExplicitlyPaused) {
+          try { window.AndroidAudioBridge?.setKeepAlive?.(true); } catch (_) {}
+          setTimeout(() => this.ensureBackgroundPlayback(), 180);
+          setTimeout(() => this.ensureBackgroundPlayback(), 600);
+        }
+      };
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) onHideOrBlur();
+      });
+      window.addEventListener("pagehide", onHideOrBlur);
+      window.addEventListener("blur", onHideOrBlur);
+    }
 
     // Audio buffering and network delay event listeners
     this.audio.addEventListener("waiting", () => {
@@ -1972,6 +2026,7 @@ const BrowserPlayer = {
     this.init();
     this._userExplicitlyPaused = false;
     this._isChangingTrack = true;
+    try { window.AndroidAudioBridge?.setKeepAlive?.(true); } catch (_) {}
     this._playRequestId = (this._playRequestId || 0) + 1;
     const currentReqId = this._playRequestId;
 
@@ -2756,6 +2811,14 @@ const BrowserPlayer = {
 
   playPause() {
     this.init();
+    if (this.isUsingYt) {
+      if (YouTubeAudioEngine.isPlaying || (!this._userExplicitlyPaused && this.isBuffering)) {
+        this.pause();
+      } else {
+        this.play();
+      }
+      return;
+    }
     if (!this.audio) return;
     if (this.isBuffering && !this.audio.paused) {
       this.pause();
@@ -2829,6 +2892,7 @@ const BrowserPlayer = {
 
   pause() {
     this._userExplicitlyPaused = true;
+    try { window.AndroidAudioBridge?.setKeepAlive?.(false); } catch (_) {}
     this.setBuffering(false);
     if (this.isUsingYt) {
       YouTubeAudioEngine.pause();
@@ -3099,6 +3163,8 @@ const BrowserPlayer = {
   },
 
   stop() {
+    this._userExplicitlyPaused = true;
+    try { window.AndroidAudioBridge?.setKeepAlive?.(false); } catch (_) {}
     this.isRadioActive = false;
     this.activeRadioSeed = null;
     this.isUsingYt = false;
