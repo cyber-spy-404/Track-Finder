@@ -620,6 +620,15 @@ async function findStudioFallbackTrack(rawQuery, expectedTitle = "", expectedArt
   if (combined && !queriesToTry.includes(combined)) queriesToTry.push(combined);
   if (cleanTitle && !queriesToTry.includes(cleanTitle)) queriesToTry.push(cleanTitle);
 
+  const artWords = cleanArtist
+    ? cleanArtist.toLowerCase().replace(/\b(the|and|ft|feat)\b/g, " ").trim().split(/\s+/).filter(w => w.length >= 3)
+    : [];
+  const artistMatches = (r) => {
+    if (artWords.length === 0) return true;
+    const hay = `${r.title || ""} ${r.author || ""}`.toLowerCase();
+    return artWords.some(w => hay.includes(w));
+  };
+
   for (const sq of queriesToTry.slice(0, 2)) {
     try {
       const saavnResults = await searchJioSaavn(sq, 6, signal);
@@ -627,7 +636,8 @@ async function findStudioFallbackTrack(rawQuery, expectedTitle = "", expectedArt
       const match = (saavnResults || []).find(r =>
         r && r.streamUrl &&
         (allowBadSuffix || !badSuffixRe.test(`${r.title} ${r.author || ""}`)) &&
-        isJioSaavnResultRelevant(sq, r.title, cleanTitle || expectedTitle, cleanArtist)
+        isJioSaavnResultRelevant(sq, r.title, cleanTitle || expectedTitle, cleanArtist) &&
+        artistMatches(r)
       );
       if (match) return match;
     } catch (_) {}
@@ -642,7 +652,8 @@ async function findStudioFallbackTrack(rawQuery, expectedTitle = "", expectedArt
       const aMatch = (audiusResults || []).find(r =>
         r && r.streamUrl &&
         (allowBadSuffix || !badSuffixRe.test(`${r.title} ${r.author || ""}`)) &&
-        isJioSaavnResultRelevant(audiusQ, r.title, cleanTitle || expectedTitle, cleanArtist)
+        isJioSaavnResultRelevant(audiusQ, r.title, cleanTitle || expectedTitle, cleanArtist) &&
+        artistMatches(r)
       );
       if (aMatch) return aMatch;
     }
