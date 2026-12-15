@@ -259,17 +259,20 @@ async function fetchSpotifyPlaylistEmbed(playlistId) {
 
     const coverUrl = entity.coverArt?.sources?.[0]?.url || "logo.png";
     const tracks = (entity.trackList || []).map((t, idx) => {
-      const artist = t.subtitle || "Spotify Artist";
-      const title = t.title || `Track ${idx + 1}`;
+      const rawArtist = (t.subtitle || "Spotify Artist").replace(/\u00A0/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").replace(/\s+/g, " ").trim();
+      const rawTitle = (t.title || `Track ${idx + 1}`).replace(/\u00A0/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").replace(/\s+/g, " ").trim();
       const durationMs = t.duration || 180000;
+      const cleanT = rawTitle.replace(/\(.*?\)|\[.*?\]/g, "").trim();
+      const primaryA = rawArtist.split(/[,&x/]|feat\.|ft\./i)[0].trim();
+      const cleanQ = primaryA ? `${cleanT} ${primaryA}` : `${cleanT} ${rawArtist}`.trim();
       return {
         id: `sp_${playlistId}_${idx + 1}`,
-        title,
-        artist,
+        title: rawTitle,
+        artist: rawArtist,
         duration: formatDuration(durationMs),
         durationMs,
         artworkUrl: coverUrl,
-        query: `${artist} - ${title}`,
+        query: cleanQ,
         previewUrl: t.audioPreview?.url || null,
         spotifyUri: t.uri || `spotify:track:unknown_${idx}`
       };

@@ -133,8 +133,8 @@ public class IslamicAudioFilter {
                 "قرآن", "قران", "سورة", "تلاوة", "تجويد", "تفسير", "نشيد", "اناشيد", "أناشيد",
                 "نعت", "حمد", "دعاء", "أدعية", "ذكر", "أذكار", "اذكار", "إسلام", "اسلام",
                 "إسلامي", "اسلامي", "الله", "محمد", "رسول", "رمضان", "مكة", "المدينة",
-                "الكعبة", "حج", "عمرة", "الأذان", "الاذান", "تراويح", "مشاري", "العفاسي",
-                "السديস", "الشريم", "المعيقلي", "الغامدي", "الدوسري", "الحصري", "المنشاوي",
+                "الكعبة", "حج", "عمرة", "الأذان", "الاذان", "تراويح", "مشاري", "العفاسي",
+                "السديس", "الشريم", "المعيقلي", "الغامدي", "الدوسري", "الحصري", "المنشاوي",
                 "عبد الباسط", "ماهر زين", "سامي يوسف", "حمود الخضر", "أحمد بوخاطر", "عمر عيسى"
         );
 
@@ -461,15 +461,19 @@ public class IslamicAudioFilter {
     private static boolean containsTerm(String text, String term) {
         if (text == null || term == null || term.isEmpty()) return false;
 
-        // Space/dash normalized check for multi-word or longer terms (> 4 characters)
-        if (term.contains(" ") || term.length() > 4) {
+        // Multi-word phrases can match across normalized apostrophes/hyphens
+        if (term.contains(" ")) {
             String cleanText = text.replace("-", " ").replace("'", "").replace("’", "");
             String cleanTerm = term.replace("-", " ").replace("'", "").replace("’", "");
-            if (cleanText.contains(cleanTerm)) return true;
+            return cleanText.contains(cleanTerm);
         }
 
-        // For short terms (length <= 4), enforce word boundaries
-        // Matches if preceded and followed by non-alphanumeric character or string start/end
+        // Non-ASCII single terms (Arabic/Bengali) check directly
+        if (!term.matches("^[a-z0-9_\\-]+$")) {
+            return text.contains(term);
+        }
+
+        // Single-word ASCII terms enforce word boundaries to avoid false substring matches
         String regex = "(?i)(^|[^a-z0-9])" + Pattern.quote(term) + "([^a-z0-9]|$)";
         return Pattern.compile(regex).matcher(text).find();
     }

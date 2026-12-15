@@ -3302,8 +3302,14 @@ const server = http.createServer(async (req, res) => {
           if (parsed.position !== undefined) chan.position = parsed.position;
           if (parsed.duration !== undefined) chan.duration = parsed.duration;
           if (parsed.paused !== undefined) {
-            chan.isPaused = parsed.paused;
-            chan.isPlaying = !parsed.paused;
+            chan.isPaused = Boolean(parsed.paused);
+            chan.isPlaying = !chan.isPaused;
+          } else if (parsed.isPaused !== undefined) {
+            chan.isPaused = Boolean(parsed.isPaused);
+            chan.isPlaying = !chan.isPaused;
+          } else if (parsed.isPlaying !== undefined) {
+            chan.isPlaying = Boolean(parsed.isPlaying);
+            chan.isPaused = !chan.isPlaying;
           }
         } else if (action === "stop") {
           chan.isPlaying = false;
@@ -3515,6 +3521,25 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ success: false, error: "Please provide a Discord User ID or Username" }));
         }
 
+        // Forward verification to live Discord Bot worker (:3051) when active
+        try {
+          const botRes = await fetch("http://127.0.0.1:3051/api/auth/discord-verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+            signal: AbortSignal.timeout(1500)
+          });
+          const botJson = await botRes.json().catch(() => null);
+          if (botJson && (botRes.status === 200 || botRes.status === 403)) {
+            const hdrs = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" };
+            if (botJson.token) {
+              hdrs["Set-Cookie"] = `ahm_auth_token=${encodeURIComponent(botJson.token)}; Path=/; Max-Age=2592000; SameSite=Lax`;
+            }
+            res.writeHead(botRes.status, hdrs);
+            return res.end(JSON.stringify(botJson));
+          }
+        } catch (_) {}
+
         const GUILD_ID = process.env.GUILD_ID || "1553640111047180448";
         const result = await userStore.verifyDiscordServerMember(null, GUILD_ID, query);
         if (result.isMember) {
@@ -3547,6 +3572,16 @@ const server = http.createServer(async (req, res) => {
 
   // Get Discord Server Members List for Quick Login
   if (pathname === "/api/auth/server-members" && req.method === "GET") {
+    try {
+      const botRes = await fetch("http://127.0.0.1:3051/api/auth/server-members", { signal: AbortSignal.timeout(1200) });
+      if (botRes.ok) {
+        const botData = await botRes.json().catch(() => null);
+        if (botData && botData.success) {
+          res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          return res.end(JSON.stringify(botData));
+        }
+      }
+    } catch (_) {}
     const GUILD_ID = process.env.GUILD_ID || "1553640111047180448";
     const members = await userStore.getServerMembers(GUILD_ID);
     res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });

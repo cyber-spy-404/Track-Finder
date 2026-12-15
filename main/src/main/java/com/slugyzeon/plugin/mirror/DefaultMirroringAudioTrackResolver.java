@@ -101,9 +101,11 @@ public class DefaultMirroringAudioTrackResolver implements MirroringAudioTrackRe
     }
 
     public String getTrackTitle(MirroringAudioTrack track) {
-        var query = track.getInfo().title;
-        if (!track.getInfo().author.equals("unknown") && !track.getInfo().author.equals("Unknown")) {
-            query += " " + track.getInfo().author;
+        var info = track.getInfo();
+        String query = (info != null && info.title != null) ? info.title : "";
+        String author = (info != null) ? info.author : null;
+        if (author != null && !author.isBlank() && !"unknown".equalsIgnoreCase(author)) {
+            query = query.isEmpty() ? author : (query + " " + author);
         }
         return query;
     }
