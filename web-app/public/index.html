@@ -1481,6 +1481,21 @@
               <line x1="3" y1="18" x2="3.01" y2="18"></line>
             </svg>
           </button>
+          <!-- Offline Audio Download -->
+          <button type="button" class="expanded-top-action" id="btnExpandedDownload" title="Download Offline Audio">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+          <!-- Picture-in-Picture / Mini Window -->
+          <button type="button" class="expanded-top-action" id="btnExpandedPip" title="Picture-in-Picture Mode">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+              <rect x="12" y="11" width="8" height="6" rx="1" fill="currentColor"></rect>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -1814,9 +1829,30 @@
           </div>
         </div>
 
+        <!-- Playback Speed & Pitch Controls (SimpMusic Feature) -->
+        <div class="simpmusic-speed-section">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+            <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">Playback Speed</span>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.74rem; color:var(--text-secondary); cursor:pointer;">
+              <input type="checkbox" id="chkPreservePitch" checked>
+              <span>Preserve Pitch</span>
+            </label>
+          </div>
+          <div class="speed-chips-row" id="playbackSpeedChips">
+            <button type="button" class="speed-chip" data-speed="0.75">0.75x</button>
+            <button type="button" class="speed-chip active" data-speed="1">1.0x</button>
+            <button type="button" class="speed-chip" data-speed="1.25">1.25x</button>
+            <button type="button" class="speed-chip" data-speed="1.5">1.5x</button>
+            <button type="button" class="speed-chip" data-speed="2">2.0x</button>
+          </div>
+        </div>
+
         <div class="eq-footer-actions">
-          <button type="button" class="btn-eq-reset" id="btnResetEq">Reset to Flat</button>
-          <span style="font-size: 0.75rem; color: var(--text-subdued);">Web Audio API Native 6-Band Filter Cascade</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-eq-reset" id="btnResetEq">Reset to Flat</button>
+            <button type="button" class="btn-system-eq" id="btnOpenSystemEq" style="display:none;">System Audio FX</button>
+          </div>
+          <span style="font-size: 0.75rem; color: var(--text-subdued);">Web Audio API + Android DSP</span>
         </div>
       </div>
     </div>

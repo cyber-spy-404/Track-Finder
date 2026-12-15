@@ -434,3 +434,38 @@ a.drawer-item[href="/discord"],
   color: #ffffff;
   border-color: #1b6ef3;
 }
+
+/* Playback Speed & System Audio FX Controls */
+.simpmusic-speed-section {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.speed-chips-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.speed-chip,
+.btn-system-eq {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.speed-chip.active,
+.btn-system-eq:hover {
+  background: var(--simpmusic-seed);
+  color: #061018;
+  border-color: var(--simpmusic-seed);
+}

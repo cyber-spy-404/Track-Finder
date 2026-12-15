@@ -5,8 +5,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -26,6 +28,7 @@ import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import androidx.media.app.NotificationCompat.MediaStyle;
 import androidx.media.session.MediaButtonReceiver;
 import java.io.BufferedInputStream;
@@ -65,14 +68,25 @@ public class MediaPlaybackService extends Service {
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
 
-    private String currentTitle = "Spy Sec Music";
-    private String currentArtist = "CyberSpy 404";
+    private String currentTitle = "SimpleMusic";
+    private String currentArtist = "SimpleMusic";
     private String currentAlbum = "Lossless Audio";
     private String currentCover = "";
     private double currentDuration = 0.0;
     private double currentPosition = 0.0;
+    private float playbackSpeed = 1.0f;
     private boolean isCurrentlyPlaying = false;
     private boolean isBuffering = false;
+    private final BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent != null ? intent.getAction() : null)) {
+                isCurrentlyPlaying = false;
+                publishPlaybackState();
+                MainActivity.dispatchMediaAction("pause", 0);
+            }
+        }
+    };
 
     private Bitmap cachedCoverBitmap = null;
     private Bitmap previousCoverBitmap = null; // Retained until new cover finishes to avoid blank flash
@@ -102,13 +116,21 @@ public class MediaPlaybackService extends Service {
 
         createNotificationChannel();
         initMediaSession();
+        try {
+            ContextCompat.registerReceiver(
+                    this,
+                    becomingNoisyReceiver,
+                    new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+            );
+        } catch (Exception ignored) {}
     }
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
-                    "Spy Sec Music Playback",
+                    "SimpleMusic Playback",
                     NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Shows active playback controls, song title, and live scrubbable progress bar");
@@ -242,6 +264,25 @@ public class MediaPlaybackService extends Service {
             this.isBuffering = buffering;
             publishPlaybackState();
         });
+    }
+
+    public void setPlaybackSpeed(float speed) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (!Float.isNaN(speed) && !Float.isInfinite(speed) && speed >= 0.25f && speed <= 3.0f) {
+                this.playbackSpeed = speed;
+                publishPlaybackState();
+            }
+        });
+    }
+
+    private static String normalizeArtworkUrl(String rawUrl) {
+        if (rawUrl == null) return "";
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) return "";
+        if (trimmed.startsWith("http://")) {
+            return "https://" + trimmed.substring("http://".length());
+        }
+        return trimmed;
     }
 
     public void updateDirectState(String title, String artist, String album, String cover, double duration, double position, boolean isPlaying) {
@@ -517,41 +558,55 @@ public class MediaPlaybackService extends Service {
         long durationMs = (long) (currentDuration * 1000);
         long positionMs = (long) (currentPosition * 1000);
 
-        // 1. Build & Push MediaMetadataCompat (REQUIRED for Android 10+ system seekbar & track info)
+        // 1. Build & Push MediaMetadataCompat + Vivo Origin Island / Lock Screen artwork extras
+        String normalizedCover = normalizeArtworkUrl(currentCover);
         MediaMetadataCompat.Builder metaBuilder = new MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, currentTitle + "::" + currentArtist)
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, currentTitle)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
-                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum);
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, currentArtist)
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, currentAlbum)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_DESCRIPTION, currentAlbum);
 
         if (durationMs > 0) {
             metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs);
         }
 
-        // Always set ART_URI so Android 11+ System UI can resolve the cover directly from the CDN
-        // even when our bitmap download is still in-flight.
-        if (currentCover != null && !currentCover.isEmpty()) {
-            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, currentCover);
-            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, currentCover);
+        Bundle originIslandExtras = new Bundle();
+        if (!normalizedCover.isEmpty()) {
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, normalizedCover);
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, normalizedCover);
+            metaBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, normalizedCover);
+            if (normalizedCover.startsWith("https://")) {
+                originIslandExtras.putString("com.spotify.music.extra.ART_HTTPS_URI", normalizedCover);
+                originIslandExtras.putString("com.apple.android.music.extra.ART_HTTPS_URI", normalizedCover);
+                originIslandExtras.putString("android.media.metadata.ALBUM_ART_URI", normalizedCover);
+                originIslandExtras.putString("android.media.metadata.ART_URI", normalizedCover);
+            }
         }
 
-        // Use cached bitmap if available; fall back to previousCoverBitmap to avoid blank flash.
+        // Use cached bitmap if available; fall back to previousCoverBitmap or launcher icon to avoid blank flash.
         Bitmap artBitmap = cachedCoverBitmap != null ? cachedCoverBitmap : previousCoverBitmap;
         if (artBitmap != null) {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artBitmap);
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artBitmap);
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, artBitmap);
         } else {
             try {
                 Bitmap defIcon = BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher);
                 if (defIcon != null) {
                     metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, defIcon);
                     metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, defIcon);
+                    metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, defIcon);
                 }
             } catch (Exception ignored) {}
         }
 
+        mediaSession.setExtras(originIslandExtras);
         mediaSession.setMetadata(metaBuilder.build());
 
-        // 2. Build & Push PlaybackStateCompat (Enables live scrubbable progress bar on Android 10, 11, 12, 13, 14, 15)
+        // 2. Build & Push PlaybackStateCompat (Enables live scrubbable progress bar & playback speed)
         long actions = PlaybackStateCompat.ACTION_PLAY |
                 PlaybackStateCompat.ACTION_PAUSE |
                 PlaybackStateCompat.ACTION_PLAY_PAUSE |
@@ -569,12 +624,13 @@ public class MediaPlaybackService extends Service {
             state = PlaybackStateCompat.STATE_PAUSED;
         }
 
-        float speed = (isCurrentlyPlaying && !isBuffering) ? 1.0f : 0.0f;
+        float speed = (isCurrentlyPlaying && !isBuffering) ? playbackSpeed : 0.0f;
 
         PlaybackStateCompat.Builder stateBuilder = new PlaybackStateCompat.Builder()
                 .setActions(actions)
                 .setState(state, positionMs, speed, SystemClock.elapsedRealtime())
-                .setBufferedPosition(durationMs > 0 ? durationMs : positionMs);
+                .setBufferedPosition(durationMs > 0 ? durationMs : positionMs)
+                .setExtras(originIslandExtras);
 
         mediaSession.setPlaybackState(stateBuilder.build());
 
@@ -618,6 +674,8 @@ public class MediaPlaybackService extends Service {
                 .setContentTitle(currentTitle)
                 .setContentText(currentArtist + " • " + currentAlbum)
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setColorized(true)
                 .setContentIntent(pContent)
                 .setDeleteIntent(pStop)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -633,13 +691,18 @@ public class MediaPlaybackService extends Service {
                         .setCancelButtonIntent(pStop)
                 );
 
+        String normalizedCover = normalizeArtworkUrl(currentCover);
+        if (normalizedCover.startsWith("https://")) {
+            Bundle notifExtras = new Bundle();
+            notifExtras.putString("com.spotify.music.extra.ART_HTTPS_URI", normalizedCover);
+            notifExtras.putString("com.apple.android.music.extra.ART_HTTPS_URI", normalizedCover);
+            builder.addExtras(notifExtras);
+        }
+
         if (isBuffering) {
-            // Indeterminate moving progress bar in notification bar for network delay/buffering
+            // Indeterminate moving progress bar in notification bar during network buffering
             builder.setProgress(100, 0, true);
             builder.setSubText("Buffering audio...");
-        } else if (currentDuration > 0) {
-            builder.setProgress((int) currentDuration, (int) Math.min(currentPosition, currentDuration), false);
-            builder.setSubText(null);
         } else {
             builder.setProgress(0, 0, false);
             builder.setSubText(null);
@@ -713,6 +776,9 @@ public class MediaPlaybackService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        try {
+            unregisterReceiver(becomingNoisyReceiver);
+        } catch (Exception ignored) {}
         abandonAudioFocus();
         if (wakeLock != null && wakeLock.isHeld()) {
             try { wakeLock.release(); } catch (Exception ignored) {}

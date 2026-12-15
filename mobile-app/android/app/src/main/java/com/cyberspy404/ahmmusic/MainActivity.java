@@ -2,15 +2,20 @@ package com.cyberspy404.ahmmusic;
 
 import android.Manifest;
 import android.accounts.AccountManager;
+import android.app.DownloadManager;
+import android.app.PictureInPictureParams;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.audiofx.AudioEffect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Rational;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -31,6 +36,7 @@ public class MainActivity extends AppCompatActivity {
     private WebView webView;
     private long lastBackPressedTime = 0;
     private Toast exitToast;
+    private String pendingDeepLinkUrl = null;
 
     public static MainActivity getActiveInstance() {
         return activeInstance;
@@ -54,8 +60,8 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            getWindow().setStatusBarColor(Color.parseColor("#090A0D"));
-            getWindow().setNavigationBarColor(Color.parseColor("#090A0D"));
+            getWindow().setStatusBarColor(Color.parseColor("#000000"));
+            getWindow().setNavigationBarColor(Color.parseColor("#000000"));
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         }
 
@@ -253,7 +259,39 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Loads local bundled web assets
+        captureDeepLink(getIntent());
         webView.loadUrl("file:///android_asset/public/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureDeepLink(intent);
+        deliverPendingDeepLink();
+    }
+
+    private void captureDeepLink(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data != null && ("http".equalsIgnoreCase(data.getScheme()) || "https".equalsIgnoreCase(data.getScheme()))) {
+            pendingDeepLinkUrl = data.toString();
+        }
+    }
+
+    private void deliverPendingDeepLink() {
+        if (pendingDeepLinkUrl == null || webView == null) return;
+        final String urlToPlay = pendingDeepLinkUrl;
+        pendingDeepLinkUrl = null;
+        String safe = urlToPlay.replace("\\", "\\\\").replace("'", "\\'");
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "if (typeof window.handleAndroidDeepLink === 'function') { window.handleAndroidDeepLink('" + safe + "'); }",
+                        null
+                );
+            }
+        }, 450);
     }
 
     public class AndroidAudioBridge {
@@ -330,8 +368,81 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void requestAudioFocus() {
-            // Android WebView manages AudioFocus natively for <audio> elements.
-            // Avoid competing audio focus request from background service which steals focus and mutes HTML5 audio.
+            MediaPlaybackService service = MediaPlaybackService.getInstance();
+            if (service != null) {
+                service.requestAudioFocus();
+            }
+        }
+
+        @JavascriptInterface
+        public void setPlaybackSpeed(float speed) {
+            MediaPlaybackService service = MediaPlaybackService.getInstance();
+            if (service != null) {
+                service.setPlaybackSpeed(speed);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean openSystemEqualizer() {
+            try {
+                Intent eqIntent = new Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL);
+                eqIntent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.getPackageName());
+                eqIntent.putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC);
+                if (eqIntent.resolveActivity(context.getPackageManager()) != null) {
+                    MainActivity.this.startActivityForResult(eqIntent, 4042);
+                    return true;
+                }
+            } catch (Exception ignored) {}
+            new Handler(Looper.getMainLooper()).post(() ->
+                    Toast.makeText(context, "System Equalizer not found; use built-in 6-Band EQ", Toast.LENGTH_SHORT).show()
+            );
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean enterPipMode() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    PictureInPictureParams.Builder pipBuilder = new PictureInPictureParams.Builder()
+                            .setAspectRatio(new Rational(1, 1));
+                    MainActivity.this.runOnUiThread(() -> MainActivity.this.enterPictureInPictureMode(pipBuilder.build()));
+                    return true;
+                } catch (Exception ignored) {}
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean downloadAudioFile(String url, String title, String artist) {
+            if (url == null || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                return false;
+            }
+            try {
+                String cleanName = ((title != null ? title : "Track") + " - " + (artist != null ? artist : "SimpleMusic"))
+                        .replaceAll("[^a-zA-Z0-9._\\- ]", "_")
+                        .trim();
+                if (cleanName.isEmpty()) cleanName = "SimpleMusic_Track";
+                final String finalName = cleanName;
+                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                request.setTitle(title != null ? title : "SimpleMusic Track");
+                request.setDescription(artist != null ? artist : "Downloading offline audio");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, finalName + ".mp3");
+                DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm != null) {
+                    dm.enqueue(request);
+                    new Handler(Looper.getMainLooper()).post(() ->
+                            Toast.makeText(context, "Downloading to Music folder: " + finalName, Toast.LENGTH_SHORT).show()
+                    );
+                    return true;
+                }
+            } catch (Exception ignored) {}
+            return false;
+        }
+
+        @JavascriptInterface
+        public void notifyWebReady() {
+            deliverPendingDeepLink();
         }
 
         @JavascriptInterface

@@ -8721,6 +8721,93 @@ function initEventListeners() {
     }
   };
 
+  // Native Android Deep Link Handler (YouTube / Spotify links opened into SimpleMusic)
+  window.handleAndroidDeepLink = function(url) {
+    if (!url || typeof url !== "string") return;
+    if (typeof isYouTubeUrl === "function" && isYouTubeUrl(url)) {
+      if (typeof playYouTubeLink === "function") playYouTubeLink(url, true, activeSystemChannel);
+    } else if (url.includes("spotify.com") || url.includes("spotify.link")) {
+      if (typeof importAndPlaySpotifyLink === "function") importAndPlaySpotifyLink(url, activeSystemChannel);
+    }
+  };
+
+  // Playback Speed & Preserve Pitch Controls (SimpMusic Parity)
+  const applyPlaybackSpeed = (speedVal, preservePitch) => {
+    const s = Math.min(Math.max(parseFloat(speedVal) || 1.0, 0.5), 2.5);
+    const keepPitch = preservePitch !== false;
+    localStorage.setItem("ahm_playback_speed", String(s));
+    localStorage.setItem("ahm_preserve_pitch", keepPitch ? "true" : "false");
+    if (BrowserPlayer && BrowserPlayer.audio) {
+      BrowserPlayer.audio.playbackRate = s;
+      if ("preservesPitch" in BrowserPlayer.audio) BrowserPlayer.audio.preservesPitch = keepPitch;
+      if ("mozPreservesPitch" in BrowserPlayer.audio) BrowserPlayer.audio.mozPreservesPitch = keepPitch;
+      if ("webkitPreservesPitch" in BrowserPlayer.audio) BrowserPlayer.audio.webkitPreservesPitch = keepPitch;
+    }
+    try { window.AndroidAudioBridge?.setPlaybackSpeed?.(s); } catch (_) {}
+    document.querySelectorAll(".speed-chip").forEach(chip => {
+      chip.classList.toggle("active", Math.abs(parseFloat(chip.getAttribute("data-speed")) - s) < 0.01);
+    });
+  };
+
+  const savedSpeed = parseFloat(localStorage.getItem("ahm_playback_speed") || "1");
+  const savedPitch = localStorage.getItem("ahm_preserve_pitch") !== "false";
+  const pitchChk = document.getElementById("chkPreservePitch");
+  if (pitchChk) pitchChk.checked = savedPitch;
+  applyPlaybackSpeed(savedSpeed, savedPitch);
+
+  document.querySelectorAll(".speed-chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      const s = parseFloat(chip.getAttribute("data-speed") || "1");
+      const kp = document.getElementById("chkPreservePitch")?.checked !== false;
+      applyPlaybackSpeed(s, kp);
+      showToast(`Playback speed: ${s}x`);
+    });
+  });
+
+  pitchChk?.addEventListener("change", (e) => {
+    const s = parseFloat(localStorage.getItem("ahm_playback_speed") || "1");
+    applyPlaybackSpeed(s, e.target.checked);
+  });
+
+  // Android System Equalizer, Offline Download & Picture-in-Picture Buttons
+  const sysEqBtn = document.getElementById("btnOpenSystemEq");
+  if (sysEqBtn && typeof window.AndroidAudioBridge?.openSystemEqualizer === "function") {
+    sysEqBtn.style.display = "inline-flex";
+    sysEqBtn.addEventListener("click", () => window.AndroidAudioBridge.openSystemEqualizer());
+  }
+
+  document.getElementById("btnExpandedPip")?.addEventListener("click", () => {
+    if (typeof window.AndroidAudioBridge?.enterPipMode === "function") {
+      window.AndroidAudioBridge.enterPipMode();
+    } else {
+      showToast("Picture-in-Picture is supported in the Android app");
+    }
+  });
+
+  document.getElementById("btnExpandedDownload")?.addEventListener("click", () => {
+    const cur = BrowserPlayer?.currentTrack;
+    if (!cur) return showToast("Play a track first to download");
+    const rawUrl = BrowserPlayer?.audio?.src || cur.streamUrl || cur.rawStreamUrl || "";
+    const resolvedUrl = rawUrl.startsWith("/") ? resolveApiUrl(rawUrl) : rawUrl;
+    if (!resolvedUrl || !resolvedUrl.startsWith("http")) {
+      return showToast("No direct audio stream URL ready yet");
+    }
+    const title = cur.title || "Track";
+    const artist = cur.author || cur.artist || "SimpleMusic";
+    if (typeof window.AndroidAudioBridge?.downloadAudioFile === "function") {
+      window.AndroidAudioBridge.downloadAudioFile(resolvedUrl, title, artist);
+    } else {
+      const a = document.createElement("a");
+      a.href = resolvedUrl;
+      a.download = `${title} - ${artist}.mp3`;
+      a.target = "_blank";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast(`Downloading ${title}...`);
+    }
+  });
+
   // Shuffle & Repeat
   document.getElementById("btnShuffle")?.addEventListener("click", () => {
     if (activeSystemChannel === "browser" || activeSystemChannel === "app" || activeSystemChannel === "all") BrowserPlayer.toggleShuffle();
@@ -9687,6 +9774,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   fetchState();
   setInterval(fetchState, 1200);
+  try { window.AndroidAudioBridge?.notifyWebReady?.(); } catch (_) {}
 });
 
 
