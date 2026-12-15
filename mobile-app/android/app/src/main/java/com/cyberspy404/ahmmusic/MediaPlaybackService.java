@@ -78,6 +78,7 @@ public class MediaPlaybackService extends Service {
     private String currentCover = "";
     private double currentDuration = 0.0;
     private double currentPosition = 0.0;
+    private long lastPositionUpdateElapsedMs = 0L;
     private float playbackSpeed = 1.0f;
     private boolean isCurrentlyPlaying = false;
     private boolean isBuffering = false;
@@ -198,6 +199,7 @@ public class MediaPlaybackService extends Service {
         mediaSession.setCallback(new MediaSessionCompat.Callback() {
             @Override
             public void onPlay() {
+                lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
                 isCurrentlyPlaying = true;
                 publishPlaybackState();
                 MainActivity.dispatchMediaAction("play", 0);
@@ -205,6 +207,7 @@ public class MediaPlaybackService extends Service {
 
             @Override
             public void onPause() {
+                advancePositionFromClock();
                 isCurrentlyPlaying = false;
                 publishPlaybackState();
                 MainActivity.dispatchMediaAction("pause", 0);
@@ -260,16 +263,23 @@ public class MediaPlaybackService extends Service {
 
         switch (action) {
             case ACTION_PLAY:
+                lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
                 isCurrentlyPlaying = true;
                 publishPlaybackState();
                 MainActivity.dispatchMediaAction("play", 0);
                 break;
             case ACTION_PAUSE:
+                advancePositionFromClock();
                 isCurrentlyPlaying = false;
                 publishPlaybackState();
                 MainActivity.dispatchMediaAction("pause", 0);
                 break;
             case ACTION_TOGGLE:
+                if (isCurrentlyPlaying) {
+                    advancePositionFromClock();
+                } else {
+                    lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
+                }
                 isCurrentlyPlaying = !isCurrentlyPlaying;
                 publishPlaybackState();
                 MainActivity.dispatchMediaAction(isCurrentlyPlaying ? "play" : "pause", 0);
@@ -306,6 +316,19 @@ public class MediaPlaybackService extends Service {
         }
 
         return START_STICKY;
+    }
+
+    private void advancePositionFromClock() {
+        if (isCurrentlyPlaying && !isBuffering && lastPositionUpdateElapsedMs > 0L) {
+            double deltaSec = ((SystemClock.elapsedRealtime() - lastPositionUpdateElapsedMs) / 1000.0) * playbackSpeed;
+            if (deltaSec > 0 && deltaSec < 3600) {
+                currentPosition += deltaSec;
+                if (currentDuration > 0 && currentPosition > currentDuration) {
+                    currentPosition = currentDuration;
+                }
+            }
+        }
+        lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
     }
 
     public void setBuffering(boolean buffering) {
@@ -355,6 +378,7 @@ public class MediaPlaybackService extends Service {
             }
             if (position >= 0 && !Double.isNaN(position) && !Double.isInfinite(position)) {
                 currentPosition = position;
+                lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
             }
             isCurrentlyPlaying = isPlaying;
             isBuffering = buffering;
@@ -413,6 +437,7 @@ public class MediaPlaybackService extends Service {
         double position = intent.getDoubleExtra(EXTRA_POSITION, 0.0);
         if (position >= 0 && !Double.isNaN(position) && !Double.isInfinite(position)) {
             currentPosition = position;
+            lastPositionUpdateElapsedMs = SystemClock.elapsedRealtime();
         }
         isCurrentlyPlaying = intent.getBooleanExtra(EXTRA_IS_PLAYING, false);
         isBuffering = intent.getBooleanExtra(EXTRA_IS_BUFFERING, false);

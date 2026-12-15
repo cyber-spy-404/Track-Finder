@@ -1528,6 +1528,8 @@ const YouTubeAudioEngine = {
   progressTimer: null,
   loadTimeoutTimer: null,
   pendingPlayId: null,
+  lastKnownTime: 0,
+  lastBridgeSyncAt: 0,
 
   init() {
     if (this.player) return;
@@ -1594,6 +1596,8 @@ const YouTubeAudioEngine = {
 
   loadAndPlay(videoId) {
     this.currentVideoId = videoId;
+    this.lastKnownTime = 0;
+    this.lastBridgeSyncAt = 0;
     if (!this.isReady || !this.player || typeof this.player.loadVideoById !== "function") {
       this.pendingPlayId = videoId;
       this.init();
@@ -1626,6 +1630,7 @@ const YouTubeAudioEngine = {
   stop() {
     this.isPlaying = false;
     this.pendingPlayId = null;
+    this.lastKnownTime = 0;
     this.clearLoadTimeout();
     this.stopProgressTimer();
     if (this.player && typeof this.player.stopVideo === "function") {
@@ -1634,6 +1639,9 @@ const YouTubeAudioEngine = {
   },
 
   seek(seconds) {
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      this.lastKnownTime = seconds;
+    }
     if (this.player && typeof this.player.seekTo === "function") {
       try { this.player.seekTo(seconds, true); } catch (_) {}
     }
@@ -1647,9 +1655,15 @@ const YouTubeAudioEngine = {
 
   getCurrentTime() {
     if (this.player && typeof this.player.getCurrentTime === "function") {
-      try { return this.player.getCurrentTime() || 0; } catch (_) {}
+      try {
+        const t = this.player.getCurrentTime();
+        if (Number.isFinite(t) && t > 0) {
+          this.lastKnownTime = t;
+          return t;
+        }
+      } catch (_) {}
     }
-    return 0;
+    return this.lastKnownTime || 0;
   },
 
   getDuration() {
@@ -1665,6 +1679,9 @@ const YouTubeAudioEngine = {
       if (!this.isPlaying) return;
       const cur = this.getCurrentTime();
       const dur = this.getDuration() || (typeof BrowserPlayer !== "undefined" ? BrowserPlayer.getTrackDurationSec() : 0);
+      if (typeof BrowserPlayer !== "undefined" && cur > 0) {
+        BrowserPlayer.savedPosition = cur;
+      }
       if (dur > 0 && typeof updateProgressUI === "function") {
         const pct = (cur / dur) * 100;
         updateProgressUI(cur, dur, pct);
@@ -1678,6 +1695,13 @@ const YouTubeAudioEngine = {
           } catch (_) {}
         }
         if (typeof LyricsManager !== "undefined") LyricsManager.sync(cur);
+      }
+      const now = Date.now();
+      if (typeof BrowserPlayer !== "undefined" && BrowserPlayer.currentTrack && (now - (this.lastBridgeSyncAt || 0) > 2500)) {
+        this.lastBridgeSyncAt = now;
+        BrowserPlayer.updateMediaSession(BrowserPlayer.currentTrack, true, false);
+        BrowserPlayer.reportState();
+        if (typeof savePlaybackState === "function") savePlaybackState();
       }
     }, 250);
   },
@@ -1952,7 +1976,8 @@ const BrowserPlayer = {
       fullArtUrl = "file:///android_asset/public/logo.png";
     }
 
-    const cur = (this.audio && Number.isFinite(this.audio.currentTime)) ? this.audio.currentTime : (this.savedPosition || 0);
+    const cur = this.getCurrentPositionSec();
+    if (cur > 0) this.savedPosition = cur;
     let dur = typeof this.getTrackDurationSec === "function" ? this.getTrackDurationSec() : (this.audio?.duration || 0);
     if (!dur || !Number.isFinite(dur) || dur <= 0) {
       const rawDur = track.duration || track.durationMs || track.info?.duration || (track.info?.length_seconds ? track.info.length_seconds * 1000 : 0);
@@ -1968,7 +1993,7 @@ const BrowserPlayer = {
     }
     const isPlaying = typeof isPlayingOverride === "boolean"
       ? isPlayingOverride
-      : Boolean(this.audio && !this.audio.paused);
+      : Boolean(this.isUsingYt ? YouTubeAudioEngine.isPlaying : (this.audio && !this.audio.paused));
     const isBuffering = typeof isBufferingOverride === "boolean"
       ? isBufferingOverride
       : Boolean(this.isBuffering);
@@ -2016,7 +2041,14 @@ const BrowserPlayer = {
 
   syncNativeState() {
     if (this.currentTrack) {
-      const isPlaying = Boolean(this.audio && !this.audio.paused);
+      const isPlaying = Boolean(this.isUsingYt ? YouTubeAudioEngine.isPlaying : (this.audio && !this.audio.paused));
+      const cur = this.getCurrentPositionSec();
+      const dur = this.getTrackDurationSec();
+      if (dur > 0) {
+        const pct = Math.min(100, Math.max(0, (cur / dur) * 100));
+        updateProgressUI(cur, dur, pct);
+      }
+      updatePlayPauseIcons(isPlaying);
       this.updateMediaSession(this.currentTrack, isPlaying, Boolean(this.isBuffering));
     }
   },
@@ -2026,6 +2058,8 @@ const BrowserPlayer = {
     this.init();
     this._userExplicitlyPaused = false;
     this._isChangingTrack = true;
+    this.savedPosition = 0;
+    this.savedDuration = 0;
     try { window.AndroidAudioBridge?.setKeepAlive?.(true); } catch (_) {}
     this._playRequestId = (this._playRequestId || 0) + 1;
     const currentReqId = this._playRequestId;
@@ -2852,7 +2886,14 @@ const BrowserPlayer = {
   play() {
     this.init();
     this._userExplicitlyPaused = false;
+    try { window.AndroidAudioBridge?.setKeepAlive?.(true); } catch (_) {}
     if (this.isUsingYt) {
+      const preservedPos = this.getCurrentPositionSec();
+      if (preservedPos > 0) {
+        this.savedPosition = preservedPos;
+        const dur = this.getTrackDurationSec();
+        if (dur > 0) updateProgressUI(preservedPos, dur, Math.min(100, (preservedPos / dur) * 100));
+      }
       YouTubeAudioEngine.play();
       this.onPlay();
       return;
@@ -3147,8 +3188,8 @@ const BrowserPlayer = {
     }
     this._lastPrevTimestamp = now;
 
-    if (this.audio && this.audio.currentTime > 5) {
-      this.audio.currentTime = 0;
+    if (this.getCurrentPositionSec() > 5) {
+      this.seek(0);
       return;
     }
     if (this.history.length > 0) {
@@ -3158,7 +3199,7 @@ const BrowserPlayer = {
       renderQueueView();
       if (typeof saveUserQueue === "function") saveUserQueue();
     } else {
-      if (this.audio) this.audio.currentTime = 0;
+      this.seek(0);
     }
   },
 
@@ -3180,6 +3221,23 @@ const BrowserPlayer = {
     this.reportState();
   },
 
+  getCurrentPositionSec() {
+    if (this.isUsingYt) {
+      const ytCur = YouTubeAudioEngine.getCurrentTime();
+      if (Number.isFinite(ytCur) && ytCur > 0) {
+        this.savedPosition = ytCur;
+        return ytCur;
+      }
+      return this.savedPosition || 0;
+    }
+    const htmlCur = this.audio?.currentTime;
+    if (Number.isFinite(htmlCur) && htmlCur > 0) {
+      this.savedPosition = htmlCur;
+      return htmlCur;
+    }
+    return this.savedPosition || 0;
+  },
+
   getTrackDurationSec() {
     if (this.isUsingYt) {
       const yd = YouTubeAudioEngine.getDuration();
@@ -3198,15 +3256,19 @@ const BrowserPlayer = {
   },
 
   seek(seconds) {
+    const dur = this.getTrackDurationSec();
+    const target = dur > 0 ? Math.min(Math.max(seconds, 0), dur) : Math.max(seconds, 0);
+    this.savedPosition = target;
+    if (dur > 0) {
+      updateProgressUI(target, dur, Math.min(100, (target / dur) * 100));
+    }
     if (this.isUsingYt) {
-      YouTubeAudioEngine.seek(seconds);
+      YouTubeAudioEngine.seek(target);
       this.updateMediaSession(this.currentTrack);
       this.reportState();
       return;
     }
     if (!this.audio) return;
-    const dur = this.getTrackDurationSec();
-    const target = dur > 0 ? Math.min(Math.max(seconds, 0), dur) : Math.max(seconds, 0);
     this.audio.currentTime = target;
     this.updateMediaSession(this.currentTrack);
     this.reportState();
@@ -3251,7 +3313,7 @@ const BrowserPlayer = {
 
   onTimeUpdate() {
     if (isScrubbing) return;
-    const cur = this.audio?.currentTime || 0;
+    const cur = this.getCurrentPositionSec();
     const dur = this.getTrackDurationSec();
 
     const pct = dur > 0 ? (cur / dur) * 100 : 0;
@@ -3322,9 +3384,9 @@ const BrowserPlayer = {
     // Note: Android WebView automatically manages Audio Focus for HTMLMediaElements.
     // Avoid manual AudioFocus calls through bridge that cause focus collisions and silent playback.
     updatePlayPauseIcons(true);
-    const cur = this.audio?.currentTime || 0;
+    const cur = this.getCurrentPositionSec();
     const dur = this.getTrackDurationSec();
-    const pct = dur > 0 ? (cur / dur) * 100 : 0;
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
     updateProgressUI(cur, dur, pct);
     if (typeof EqualizerEngine !== "undefined" && EqualizerEngine.isEnabled) EqualizerEngine.resume();
     if (typeof ReactiveVisualizerEngine !== "undefined") ReactiveVisualizerEngine.start();
@@ -3332,6 +3394,13 @@ const BrowserPlayer = {
   },
 
   onPause() {
+    const cur = this.getCurrentPositionSec();
+    if (cur > 0) this.savedPosition = cur;
+    const dur = this.getTrackDurationSec();
+    if (dur > 0) {
+      const pct = Math.min(100, Math.max(0, (cur / dur) * 100));
+      updateProgressUI(cur, dur, pct);
+    }
     if ("mediaSession" in navigator && "playbackState" in navigator.mediaSession) {
       try { navigator.mediaSession.playbackState = "paused"; } catch (e) {}
     }
@@ -3639,8 +3708,11 @@ const BrowserPlayer = {
   },
 
   reportState() {
-    if (!this.audio) return;
+    if (!this.audio && !this.isUsingYt) return;
     const targetChannel = activeSystemChannel || (isMobileAppEnvironment ? "app" : "browser");
+    const playingNow = this.isUsingYt
+      ? Boolean(YouTubeAudioEngine.isPlaying)
+      : Boolean(this.audio && !this.audio.paused && !this.audio.ended);
     fetch(resolveApiUrl("/api/action"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3648,10 +3720,10 @@ const BrowserPlayer = {
         targetChannel: targetChannel,
         channel: targetChannel,
         action: "report_state",
-        position: Math.round((this.audio.currentTime || 0) * 1000),
-        duration: Math.round((this.audio.duration || 0) * 1000),
-        isPlaying: !this.audio.paused && !this.audio.ended,
-        isPaused: this.audio.paused
+        position: Math.round(this.getCurrentPositionSec() * 1000),
+        duration: Math.round(this.getTrackDurationSec() * 1000),
+        isPlaying: playingNow,
+        isPaused: !playingNow
       })
     }).catch(() => {});
   }
@@ -9027,8 +9099,8 @@ function savePlaybackState() {
     let pos = 0;
     let dur = 0;
     if (isLocalChannel(activeSystemChannel)) {
-      pos = (BrowserPlayer.audio && Number.isFinite(BrowserPlayer.audio.currentTime))
-        ? BrowserPlayer.audio.currentTime
+      pos = typeof BrowserPlayer.getCurrentPositionSec === "function"
+        ? BrowserPlayer.getCurrentPositionSec()
         : (BrowserPlayer.savedPosition || 0);
       dur = typeof BrowserPlayer.getTrackDurationSec === "function"
         ? BrowserPlayer.getTrackDurationSec()
