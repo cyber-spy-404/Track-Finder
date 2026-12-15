@@ -738,7 +738,7 @@ public class MediaPlaybackService extends Service {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle(currentTitle)
                 .setContentText(currentArtist + " • " + currentAlbum)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.mono)
                 .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
                 .setColorized(true)
                 .setContentIntent(pContent)
