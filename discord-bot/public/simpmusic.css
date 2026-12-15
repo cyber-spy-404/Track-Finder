@@ -231,9 +231,7 @@ a.drawer-item[href="/discord"],
 }
 
 [data-theme="dark"] .home-taste-banner {
-  background: linear-gradient(135deg, rgba(142, 202, 230, 0.12) 0%, rgba(18, 18, 26, 0.96) 65%) !important;
-  border: 1px solid rgba(142, 202, 230, 0.2) !important;
-  border-radius: 18px !important;
+  display: none !important;
 }
 
 [data-theme="dark"] .spotify-card {
@@ -325,33 +323,384 @@ a.drawer-item[href="/discord"],
   stroke: var(--simpmusic-fav) !important;
 }
 
-/* Mobile Floating Mini-Player Pill (SimpMusic Card) */
+/* Mobile Floating CircleShape Mini-Player + Floating Capsule & Search FAB */
+@media (max-width: 900px) {
+  .nav-history-buttons {
+    display: none !important;
+  }
+
+  .spotify-main-stage {
+    padding-bottom: 164px !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .mobile-player-pill {
+    display: flex !important;
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 14px !important;
+    right: 14px !important;
+    height: 60px !important;
+    padding: 0 12px 0 8px !important;
+    border-radius: 999px !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72) !important;
+  }
+
+  .mobile-player-pill .vivo-vinyl-disc,
+  .mobile-player-pill .mobile-player-art-wrap {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+  }
+
+  .mobile-player-pill .vivo-vinyl-disc img {
+    border-radius: 50% !important;
+  }
+
+  .mobile-player-pill #btnMobilePrev,
+  .mobile-player-pill #btnMobileExpandHint {
+    display: none !important;
+  }
+
+  .mobile-micro-progress {
+    left: 24px !important;
+    right: 24px !important;
+    height: 2px !important;
+    bottom: 2px !important;
+    border-radius: 999px !important;
+  }
+
+  .mobile-bottom-nav.simpmusic-bottom-dock {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 10px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 14px !important;
+    right: 14px !important;
+    height: 62px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    pointer-events: none;
+  }
+
+  .simpmusic-nav-capsule {
+    pointer-events: auto;
+    flex: 1;
+    max-width: 340px;
+    height: 60px;
+    border-radius: 999px;
+    background: rgba(21, 22, 29, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .simpmusic-nav-capsule .mobile-nav-item {
+    flex: 1;
+    height: 50px;
+    border-radius: 999px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 !important;
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    color: var(--text-secondary);
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .simpmusic-nav-capsule .mobile-nav-item.active {
+    background: rgba(142, 202, 230, 0.18) !important;
+    color: var(--simpmusic-seed) !important;
+  }
+
+  .simpmusic-search-fab {
+    pointer-events: auto;
+    width: 60px !important;
+    height: 60px !important;
+    flex: 0 0 60px !important;
+    border-radius: 50% !important;
+    background: rgba(21, 22, 29, 0.96) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    backdrop-filter: blur(24px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.72) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    color: var(--text-primary) !important;
+  }
+
+  .simpmusic-search-fab.active {
+    background: var(--simpmusic-lavender) !important;
+    color: #070d1e !important;
+    border-color: transparent !important;
+    box-shadow: 0 8px 24px rgba(178, 197, 255, 0.35) !important;
+  }
+}
+
 [data-theme="dark"] .mobile-player-pill {
-  background: rgba(20, 22, 30, 0.92) !important;
+  background: rgba(23, 24, 33, 0.94) !important;
   backdrop-filter: blur(26px) saturate(170%);
   -webkit-backdrop-filter: blur(26px) saturate(170%);
   border: 1px solid rgba(142, 202, 230, 0.18) !important;
-  border-radius: 16px !important;
+  border-radius: 999px !important;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
 }
 
-/* Mobile Bottom Nav (Material 3 Pill Indicator) */
-[data-theme="dark"] .mobile-bottom-nav {
-  background: rgba(7, 7, 10, 0.96) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+.mobile-link-chip {
+  background: rgba(142, 202, 230, 0.12);
+  border: 1px solid rgba(142, 202, 230, 0.25);
+  color: var(--simpmusic-seed);
+  border-radius: 50px;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.mobile-nav-item {
-  border-radius: 14px;
-  padding: 6px 8px;
-  transition: color 0.18s ease, background 0.18s ease;
+/* ==========================================================================
+   SIMPMUSIC LIBRARY HUB (LibraryTilingBox WideCard + 2x2 Grid)
+   ========================================================================== */
+.simpmusic-lib-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
 }
 
-.mobile-nav-item.active {
-  color: var(--simpmusic-seed) !important;
-  background: rgba(142, 202, 230, 0.14);
+.simpmusic-lib-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.simpmusic-lib-quick-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.simpmusic-lib-action-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.simpmusic-lib-wide-card {
+  position: relative;
+  height: 112px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #161823 0%, #11121a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.simpmusic-lib-wide-card:active {
+  transform: scale(0.985);
+}
+
+.simpmusic-lib-wide-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  z-index: 2;
+}
+
+.simpmusic-lib-icon-pill {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.simpmusic-lib-icon-pill.fav {
+  background: rgba(255, 64, 129, 0.18);
+  color: #ff4081;
+}
+
+.simpmusic-lib-icon-pill.followed {
+  background: rgba(142, 202, 230, 0.18);
+  color: #8ecae6;
+}
+
+.simpmusic-lib-icon-pill.downloaded {
+  background: rgba(166, 227, 161, 0.16);
+  color: #a6e3a1;
+}
+
+.simpmusic-lib-icon-pill.mostplayed {
+  background: rgba(178, 197, 255, 0.18);
+  color: #b2c5ff;
+}
+
+.simpmusic-lib-icon-pill.cached {
+  background: rgba(249, 226, 175, 0.16);
+  color: #f9e2af;
+}
+
+.simpmusic-lib-card-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.simpmusic-lib-card-sub {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.simpmusic-lib-fanned-covers {
+  position: relative;
+  width: 112px;
+  height: 76px;
+  flex-shrink: 0;
+}
+
+.simpmusic-lib-fanned-covers .fanned-cover {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55);
+  background: #1b1d28;
+}
+
+.simpmusic-lib-fanned-covers .c1 {
+  right: 44px;
+  top: 12px;
+  transform: rotate(-10deg);
+  opacity: 0.78;
+}
+
+.simpmusic-lib-fanned-covers .c2 {
+  right: 22px;
+  top: 7px;
+  transform: rotate(-3deg);
+  opacity: 0.9;
+}
+
+.simpmusic-lib-fanned-covers .c3 {
+  right: 0;
+  top: 10px;
+  transform: rotate(6deg);
+}
+
+.simpmusic-lib-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.simpmusic-lib-tile {
+  background: #14151f;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 18px;
+  padding: 14px 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: transform 0.15s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.simpmusic-lib-tile:hover,
+.simpmusic-lib-wide-card:hover {
+  background: #1a1c29;
+  border-color: rgba(142, 202, 230, 0.25);
+}
+
+.simpmusic-lib-tile:active {
+  transform: scale(0.98);
+}
+
+.simpmusic-lib-playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.simpmusic-lib-playlist-card {
+  background: #12131c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 10px;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.15s ease;
+}
+
+.simpmusic-lib-playlist-card:hover {
+  background: #191b27;
+  transform: translateY(-2px);
+}
+
+.simpmusic-lib-playlist-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+
+.simpmusic-lib-playlist-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.simpmusic-lib-playlist-desc {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* Light theme Library surface */
+[data-theme="light"] .simpmusic-lib-wide-card,
+[data-theme="light"] .simpmusic-lib-tile,
+[data-theme="light"] .simpmusic-lib-playlist-card {
+  background: #f1f5f9;
+  border-color: rgba(15, 23, 42, 0.08);
 }
 
 /* ==========================================================================
@@ -371,33 +720,128 @@ a.drawer-item[href="/discord"],
 }
 
 .expanded-spectrum-canvas {
-  opacity: 0.28 !important;
+  display: none !important;
 }
 
 .expanded-art-wrap {
-  border-radius: 22px !important;
+  border-radius: 20px !important;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .expanded-art-wrap img {
-  border-radius: 22px !important;
+  border-radius: 20px !important;
 }
 
-.expanded-hero-play {
-  width: 68px !important;
-  height: 68px !important;
-  border-radius: 24px !important;
+/* SimpMusic Single Inline Synced Lyric Line */
+.m3e-inline-lyric-bar {
+  width: 100%;
+  max-width: 360px;
+  min-height: 24px;
+  margin: 10px auto 4px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+
+.m3e-inline-lyric-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* SimpMusic M3 Expressive Transport Row */
+.expanded-controls-row.m3e-transport-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  width: 100%;
+  max-width: 400px;
+  margin: 10px auto 10px !important;
+}
+
+.m3e-skip-pill {
+  flex: 0.72;
+  height: 62px !important;
+  border-radius: 999px !important;
+  background: rgba(34, 38, 52, 0.92) !important;
+  color: #e2e8ff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: transform 0.14s ease, background 0.18s ease !important;
+}
+
+.m3e-skip-pill:active {
+  transform: scale(0.95);
+}
+
+.expanded-hero-play.m3e-play-pill {
+  flex: 1.45;
+  width: auto !important;
+  height: 62px !important;
+  border-radius: 32px !important;
   background: var(--simpmusic-lavender) !important;
-  color: #070a12 !important;
-  box-shadow: 0 12px 32px rgba(142, 202, 230, 0.25) !important;
+  color: #070d1e !important;
+  box-shadow: 0 10px 28px rgba(142, 202, 230, 0.22) !important;
+  transition: border-radius 0.26s cubic-bezier(0.2, 0.85, 0.3, 1), background 0.2s ease, transform 0.14s ease !important;
+}
+
+.expanded-player-overlay.playing .expanded-hero-play.m3e-play-pill {
+  border-radius: 20px !important;
+  background: var(--simpmusic-seed) !important;
 }
 
 .expanded-hero-play svg {
-  fill: #070a12 !important;
+  fill: #070d1e !important;
 }
 
+/* SimpMusic M3 Expressive Connected Action Group */
+.m3e-connected-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 400px;
+  margin: 2px auto 12px;
+}
+
+.m3e-connected-slot {
+  flex: 1;
+  height: 46px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: var(--text-secondary) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: none;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.m3e-connected-slot.cap-start {
+  border-top-left-radius: 23px !important;
+  border-bottom-left-radius: 23px !important;
+}
+
+.m3e-connected-slot.cap-end {
+  border-top-right-radius: 23px !important;
+  border-bottom-right-radius: 23px !important;
+}
+
+.m3e-connected-slot.active,
 .expanded-ctrl-btn.active {
+  background: rgba(142, 202, 230, 0.2) !important;
   color: var(--simpmusic-seed) !important;
 }
 

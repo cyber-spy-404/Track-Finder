@@ -2850,6 +2850,7 @@ const LyricsManager = {
     const prevActive = document.getElementById("expandedLyricLineActive");
     const prevNext = document.getElementById("expandedLyricLineNext");
     const prevBadge = document.getElementById("expandedLyricsBadge");
+    const inlineLyric = document.getElementById("m3eInlineLyricText");
 
     const track = BrowserPlayer.currentTrack || { title: "No Song Playing", author: "Select a track", artworkUrl: "logo.png" };
     if (artEl) artEl.src = track.artworkUrl || "logo.png";
@@ -2869,6 +2870,7 @@ const LyricsManager = {
       }
       if (prevActive) prevActive.textContent = "Lyrics unavailable for this track";
       if (prevNext) prevNext.textContent = "";
+      if (inlineLyric) inlineLyric.textContent = "";
       return;
     }
 
@@ -2885,6 +2887,7 @@ const LyricsManager = {
       }
       if (prevActive) prevActive.textContent = "Instrumental Track";
       if (prevNext) prevNext.textContent = "";
+      if (inlineLyric) inlineLyric.textContent = "Instrumental";
       return;
     }
 
@@ -2934,6 +2937,7 @@ const LyricsManager = {
       }
       if (prevActive) prevActive.textContent = this.activeLyrics.plain.split("\n")[0] || "";
       if (prevNext) prevNext.textContent = this.activeLyrics.plain.split("\n")[1] || "";
+      if (inlineLyric) inlineLyric.textContent = this.activeLyrics.plain.split("\n")[0] || "";
     }
   },
 
@@ -2980,12 +2984,14 @@ const LyricsManager = {
       }
     }
 
-    // Update Expanded Now Playing mini lyrics preview card
+    // Update Expanded Now Playing mini lyrics preview card & M3E inline line
     const prevActive = document.getElementById("expandedLyricLineActive");
     const prevNext = document.getElementById("expandedLyricLineNext");
+    const inlineLyric = document.getElementById("m3eInlineLyricText");
     if (activeIdx >= 0 && synced[activeIdx]) {
       if (prevActive) prevActive.textContent = synced[activeIdx].text;
       if (prevNext && synced[activeIdx + 1]) prevNext.textContent = synced[activeIdx + 1].text;
+      if (inlineLyric) inlineLyric.textContent = synced[activeIdx].text;
     }
   },
 
@@ -3489,9 +3495,15 @@ function switchView(viewName, addToHistory = true, isForward = false) {
     document.getElementById("navLinkQueue")?.classList.add("active");
     document.getElementById("mobileNavQueue")?.classList.add("active");
     renderQueueView();
+  } else if (viewName === "library") {
+    const el = document.getElementById("viewLibrary");
+    if (el) el.style.display = "block";
+    document.getElementById("mobileNavLibrary")?.classList.add("active");
+    renderLibraryHubView();
   } else if (viewName === "liked") {
     const el = document.getElementById("viewLiked");
     if (el) el.style.display = "block";
+    document.getElementById("mobileNavLibrary")?.classList.add("active");
     renderLikedSongsView();
   } else if (viewName === "lyrics") {
     const el = document.getElementById("viewLyrics");
@@ -6156,9 +6168,14 @@ function updateFavoritesCounters() {
   const count = userFavorites.length;
   const libCount = document.getElementById("libLikedSongsCount");
   const heroCount = document.getElementById("likedHeroTracksCount");
+  const hubFavCount = document.getElementById("libTileFavCount");
   if (libCount) libCount.textContent = `${count} favorite song${count === 1 ? "" : "s"}`;
   if (heroCount) heroCount.textContent = `${count} song${count === 1 ? "" : "s"}`;
+  if (hubFavCount) hubFavCount.textContent = `${count} song${count === 1 ? "" : "s"}`;
   updateHeartButtonStatus();
+  if (document.getElementById("viewLibrary")?.style.display === "block") {
+    renderLibraryHubView();
+  }
 }
 
 function isTrackFavorited(track) {
@@ -6241,6 +6258,47 @@ async function loadUserQueue() {
     }
   } catch(e) {}
 }
+
+function renderLibraryHubView() {
+  const favCountEl = document.getElementById("libTileFavCount");
+  const count = Array.isArray(userFavorites) ? userFavorites.length : 0;
+  if (favCountEl) favCountEl.textContent = `${count} song${count === 1 ? "" : "s"}`;
+
+  const coversBox = document.getElementById("libTileFavCovers");
+  if (coversBox) {
+    const imgs = coversBox.querySelectorAll("img");
+    const artPool = (userFavorites || []).map(t => t.artworkUrl).filter(Boolean);
+    imgs.forEach((img, idx) => {
+      img.src = artPool[idx] || artPool[0] || "logo.png";
+    });
+  }
+
+  const queueCountEl = document.getElementById("libTileQueueCount");
+  if (queueCountEl) {
+    const qLen = (typeof BrowserPlayer !== "undefined" && Array.isArray(BrowserPlayer.queue))
+      ? BrowserPlayer.queue.length
+      : (currentState?.channels?.[activeSystemChannel]?.queue?.length || 0);
+    queueCountEl.textContent = qLen > 0 ? `${qLen} track${qLen === 1 ? "" : "s"}` : "Empty queue";
+  }
+
+  const plGrid = document.getElementById("libraryHubPlaylists");
+  if (plGrid && Array.isArray(SPOTIFY_INDIAN_PLAYLISTS)) {
+    plGrid.innerHTML = "";
+    SPOTIFY_INDIAN_PLAYLISTS.forEach((pl) => {
+      const card = document.createElement("div");
+      card.className = "simpmusic-lib-playlist-card";
+      const thumb = (pl.tracks && pl.tracks[0]?.artworkUrl) || pl.cover || "logo.png";
+      card.innerHTML = `
+        <img src="${escapeHtml(thumb)}" alt="${escapeHtml(pl.name || "Playlist")}" loading="lazy">
+        <div class="simpmusic-lib-playlist-name">${escapeHtml(pl.name || "Playlist")}</div>
+        <div class="simpmusic-lib-playlist-desc">${escapeHtml(pl.desc || `${(pl.tracks || []).length} songs`)}</div>
+      `;
+      card.addEventListener("click", () => openPlaylist(pl));
+      plGrid.appendChild(card);
+    });
+  }
+}
+window.renderLibraryHubView = renderLibraryHubView;
 
 function renderLikedSongsView() {
   const tbody = document.getElementById("likedSongsTableBody");
@@ -9034,7 +9092,7 @@ function initEventListeners() {
   document.getElementById("mobileNavSearch")?.addEventListener("click", () => switchView("search"));
   document.getElementById("mobileNavQueue")?.addEventListener("click", () => switchView("queue"));
   document.getElementById("mobileNavLibrary")?.addEventListener("click", () => {
-    switchView("liked");
+    switchView("library");
   });
 
   // Spotify Feature 1: Time-Synced Karaoke Lyrics Listeners
@@ -9560,7 +9618,7 @@ function handleHashRoute() {
     if (radioSec) radioSec.scrollIntoView({ behavior: "smooth" });
     return;
   }
-  if (["home", "search", "quran", "queue", "liked"].includes(hash)) {
+  if (["home", "search", "quran", "queue", "liked", "library"].includes(hash)) {
     if (typeof switchView === "function") switchView(hash);
   }
 }
