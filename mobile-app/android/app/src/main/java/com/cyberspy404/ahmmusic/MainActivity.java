@@ -94,7 +94,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
-        protected void dispatchWindowVisibilityChanged(int visibility) {
+        public void dispatchWindowVisibilityChanged(int visibility) {
             if (visibility != View.VISIBLE && MediaPlaybackService.isActivelyPlaying()) {
                 super.dispatchWindowVisibilityChanged(View.VISIBLE);
                 return;
