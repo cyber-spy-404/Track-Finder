@@ -161,6 +161,12 @@ window.fetch = function(input, init) {
       const resolved = resolveApiUrl(input);
       const sep = resolved.includes("?") ? "&" : "?";
       input = `${resolved}${sep}platform=${encodeURIComponent(platform)}&channel=${encodeURIComponent(channel)}`;
+      if (resolved.includes("/api/ytmusic")) {
+        const ytmCookie = (typeof localStorage !== "undefined" && localStorage.getItem("ahm_ytm_cookie")) || "";
+        if (ytmCookie) {
+          init.headers = Object.assign({}, init.headers || {}, { "X-YTM-Cookie": ytmCookie });
+        }
+      }
     }
   } else if (input instanceof Request && input.url) {
     if (input.url.startsWith("/api/") || input.url.startsWith("api/")) {
@@ -681,6 +687,600 @@ function extractYouTubeUrl(str) {
 window.extractYouTubePlaylistId = extractYouTubePlaylistId;
 window.isYouTubeUrl = isYouTubeUrl;
 window.extractYouTubeUrl = extractYouTubeUrl;
+
+// ==========================================================================
+// SIMPMUSIC YOUTUBE MUSIC ENGINE + IN-APP GOOGLE LOGIN + HOME LIST RENDERER
+// ==========================================================================
+function parseSearchQueryAndFilterFrontend(rawQuery, fallbackMode = "filterless") {
+  let q = String(rawQuery || "").replace(/\u00A0/g, " ").replace(/\u200B/g, "").trim();
+  let mode = fallbackMode;
+  if (/^#strict\b/i.test(q) || q.startsWith("#")) {
+    mode = "strict";
+    q = q.replace(/^#(?:strict\b)?/i, "").trim();
+  } else if (/^\*vibes\b/i.test(q) || q.startsWith("*")) {
+    mode = "remix";
+    q = q.replace(/^\*(?:vibes\b)?/i, "").trim();
+  } else if (/^~free\b/i.test(q) || q.startsWith("~")) {
+    mode = "filterless";
+    q = q.replace(/^~(?:free\b)?/i, "").trim();
+  }
+  return { query: q, mode };
+}
+
+function syncFilterChipUI(mode) {
+  if (!mode) return;
+  document.querySelectorAll(".filter-chip[data-mode]").forEach(c => {
+    c.classList.toggle("active", c.getAttribute("data-mode") === mode);
+  });
+  document.querySelectorAll(".mobile-filter-chip[data-filter]").forEach(c => {
+    c.classList.toggle("active", c.getAttribute("data-filter") === mode);
+  });
+}
+
+const __nativeYtmPending = new Map();
+let __nativeYtmSeq = 0;
+
+window.__onNativeYtmResponse = function(requestId, ok, rawPayload) {
+  const entry = __nativeYtmPending.get(requestId);
+  if (!entry) return;
+  __nativeYtmPending.delete(requestId);
+  clearTimeout(entry.timer);
+  if (!ok) {
+    entry.reject(new Error(typeof rawPayload === "string" ? rawPayload : "Native YTM error"));
+    return;
+  }
+  try {
+    entry.resolve(typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload);
+  } catch (e) {
+    entry.reject(e);
+  }
+};
+
+function nativeYtmPost(endpoint, body = {}, cookieOverride = "") {
+  return new Promise((resolve, reject) => {
+    if (!window.AndroidAudioBridge || typeof window.AndroidAudioBridge.ytMusicFetch !== "function") {
+      return reject(new Error("Native bridge unavailable"));
+    }
+    const id = `ytm_${Date.now()}_${++__nativeYtmSeq}`;
+    const timer = setTimeout(() => {
+      __nativeYtmPending.delete(id);
+      reject(new Error("Native YTM timeout"));
+    }, 8500);
+    __nativeYtmPending.set(id, { resolve, reject, timer });
+    const cookie = cookieOverride || localStorage.getItem("ahm_ytm_cookie") || window.AndroidAudioBridge.getYtMusicCookie?.() || "";
+    window.AndroidAudioBridge.ytMusicFetch(id, endpoint, JSON.stringify(body || {}), cookie);
+  });
+}
+
+function ytmRunsText(obj) {
+  if (!obj) return "";
+  if (typeof obj === "string") return obj;
+  if (typeof obj.simpleText === "string") return obj.simpleText;
+  if (Array.isArray(obj.runs)) return obj.runs.map(r => r?.text || "").join("");
+  return "";
+}
+
+function ytmBestThumb(r, vid = null) {
+  const thumbs = r?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || r?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails || r?.thumbnails || [];
+  if (Array.isArray(thumbs) && thumbs.length > 0) {
+    let url = thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || "";
+    if (url.startsWith("//")) url = `https:${url}`;
+    if (url.includes("lh3.googleusercontent.com") && url.includes("=w")) {
+      url = url.replace(/=w\d+-h\d+[^&\s]*/i, "=w544-h544-l90-rj");
+    }
+    if (url) return url;
+  }
+  return vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : "logo.png";
+}
+
+function parseYtmShelvesClient(json) {
+  const rawShelves = [];
+  const walk = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.musicShelfRenderer) rawShelves.push({ kind: "shelf", node: node.musicShelfRenderer });
+    if (node.musicCarouselShelfRenderer) rawShelves.push({ kind: "carousel", node: node.musicCarouselShelfRenderer });
+    if (node.gridRenderer) rawShelves.push({ kind: "grid", node: node.gridRenderer });
+    if (node.musicPlaylistShelfRenderer) rawShelves.push({ kind: "playlist", node: node.musicPlaylistShelfRenderer });
+    Object.keys(node).forEach(k => {
+      if (!["musicShelfRenderer", "musicCarouselShelfRenderer", "gridRenderer", "musicPlaylistShelfRenderer"].includes(k)) {
+        walk(node[k]);
+      }
+    });
+  };
+  walk(json);
+
+  const shelves = [];
+  for (const entry of rawShelves) {
+    const n = entry.node;
+    const hdr = n?.header?.musicCarouselShelfBasicHeaderRenderer || n?.header?.musicShelfRenderer || n;
+    const title = ytmRunsText(hdr?.title || n?.title).trim() || "YouTube Music";
+    const strapline = ytmRunsText(hdr?.strapline).trim();
+    const items = [];
+    for (const raw of (n.contents || n.items || [])) {
+      const rl = raw?.musicResponsiveListItemRenderer;
+      const tr = raw?.musicTwoRowItemRenderer;
+      if (rl) {
+        const c0 = rl.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+        const c1 = rl.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+        const t = c0.map(x => x.text || "").join("").trim();
+        if (!t) continue;
+        const vid = rl.playlistItemData?.videoId || rl.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId || null;
+        const bid = rl.navigationEndpoint?.browseEndpoint?.browseId || null;
+        const author = c1.map(x => x.text || "").join("").replace(/^(Song|Video)\s*•\s*/i, "").split("•")[0].trim() || "YouTube Music";
+        if (vid) {
+          const wUrl = `https://www.youtube.com/watch?v=${vid}`;
+          items.push({ type: "song", id: `yt-${vid}`, videoId: vid, title: t, author, artist: author, duration: 210000, artworkUrl: ytmBestThumb(rl, vid), url: wUrl, proxyStreamUrl: `/api/stream-audio?url=${encodeURIComponent(wUrl)}`, source: "ytmusic" });
+        } else if (bid) {
+          const listId = bid.startsWith("VL") ? bid.slice(2) : bid;
+          items.push({ type: "playlist", id: bid, browseId: bid, playlistId: listId, title: t, author, artworkUrl: ytmBestThumb(rl), url: `https://music.youtube.com/playlist?list=${listId}`, source: "ytmusic" });
+        }
+      } else if (tr) {
+        const t = ytmRunsText(tr.title).trim();
+        if (!t) continue;
+        const nav = tr.navigationEndpoint || {};
+        const vid = nav.watchEndpoint?.videoId || tr.thumbnailOverlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId || null;
+        const bid = nav.browseEndpoint?.browseId || null;
+        const plId = nav.watchPlaylistEndpoint?.playlistId || nav.watchEndpoint?.playlistId || (bid?.startsWith("VL") ? bid.slice(2) : bid);
+        const sub = ytmRunsText(tr.subtitle).trim();
+        if (vid && !bid) {
+          const wUrl = `https://www.youtube.com/watch?v=${vid}`;
+          items.push({ type: "song", id: `yt-${vid}`, videoId: vid, title: t, author: sub.replace(/^Song\s*•\s*/i, "") || "YouTube Music", artist: sub || "YouTube Music", duration: 210000, artworkUrl: ytmBestThumb(tr, vid), url: wUrl, proxyStreamUrl: `/api/stream-audio?url=${encodeURIComponent(wUrl)}`, source: "ytmusic" });
+        } else {
+          items.push({ type: "playlist", id: bid || plId || t, browseId: bid, playlistId: plId, title: t, author: sub || "YouTube Music", artworkUrl: ytmBestThumb(tr), url: plId ? `https://music.youtube.com/playlist?list=${plId}` : `https://music.youtube.com/browse/${bid}`, source: "ytmusic" });
+        }
+      }
+    }
+    if (items.length > 0) {
+      shelves.push({ title, strapline, shelfType: entry.kind === "shelf" ? "quick_picks" : "cards", items });
+    }
+  }
+  return shelves;
+}
+
+const YtmClient = {
+  cookie: localStorage.getItem("ahm_ytm_cookie") || "",
+  account: (() => {
+    try { return JSON.parse(localStorage.getItem("ahm_ytm_account") || "null"); } catch (_) { return null; }
+  })(),
+  activeTab: "home",
+  homeCache: null,
+
+  restoreFromStorage() {
+    const bridgeCookie = window.AndroidAudioBridge?.getYtMusicCookie?.() || "";
+    if (bridgeCookie && !this.cookie) {
+      this.cookie = bridgeCookie;
+      localStorage.setItem("ahm_ytm_cookie", bridgeCookie);
+    }
+    if (this.cookie && !this.account) {
+      this.fetchAccount().catch(() => {});
+    }
+  },
+
+  async requestBackendOrNative(apiPath, nativeEndpoint, nativeBody, transformFn) {
+    try {
+      const r = await fetch(resolveApiUrl(apiPath));
+      if (r.ok) {
+        const data = await r.json();
+        if (data && data.success) return data;
+      }
+    } catch (_) {}
+    if (window.AndroidAudioBridge?.ytMusicFetch) {
+      const rawJson = await nativeYtmPost(nativeEndpoint, nativeBody, this.cookie);
+      return transformFn(rawJson);
+    }
+    throw new Error("YouTube Music service unavailable");
+  },
+
+  async fetchAccount() {
+    try {
+      const data = await this.requestBackendOrNative("/api/ytmusic/account", "account/account_menu", {}, (raw) => {
+        const hdr = raw?.actions?.[0]?.openPopupAction?.popup?.multiPageMenuRenderer?.header?.activeAccountHeaderRenderer;
+        if (!hdr) return { success: true, authenticated: false, account: null };
+        const name = ytmRunsText(hdr.accountName).trim();
+        const email = ytmRunsText(hdr.email).trim();
+        const handle = ytmRunsText(hdr.channelHandle).trim();
+        const thumbs = hdr.accountPhoto?.thumbnails || [];
+        return {
+          success: true,
+          authenticated: Boolean(name || email),
+          account: { authenticated: true, name: name || handle || email, email, handle, avatar: thumbs[thumbs.length - 1]?.url || "logo.png" }
+        };
+      });
+      if (data.account) {
+        this.account = data.account;
+        localStorage.setItem("ahm_ytm_account", JSON.stringify(data.account));
+      }
+      return data;
+    } catch (_) {
+      return { success: false, authenticated: Boolean(this.cookie), account: this.account };
+    }
+  },
+
+  async fetchHome(force = false) {
+    if (!force && this.homeCache && this.homeCache.shelves?.length) return this.homeCache;
+    const data = await this.requestBackendOrNative("/api/ytmusic/home", "browse", { browseId: "FEmusic_home" }, (raw) => ({
+      success: true,
+      shelves: parseYtmShelvesClient(raw),
+      chips: []
+    }));
+    if (data?.shelves?.length) this.homeCache = data;
+    return data;
+  },
+
+  async fetchExplore() {
+    return await this.requestBackendOrNative("/api/ytmusic/explore", "browse", { browseId: "FEmusic_explore" }, (raw) => ({
+      success: true,
+      shelves: parseYtmShelvesClient(raw)
+    }));
+  },
+
+  async fetchLiked() {
+    return await this.requestBackendOrNative("/api/ytmusic/liked", "browse", { browseId: "FEmusic_liked_videos" }, (raw) => {
+      const shelves = parseYtmShelvesClient(raw);
+      const tracks = [];
+      shelves.forEach(s => s.items.forEach(it => { if (it.videoId) tracks.push(it); }));
+      return { success: true, authenticated: Boolean(this.cookie), tracks };
+    });
+  },
+
+  async fetchLibrary() {
+    return await this.requestBackendOrNative("/api/ytmusic/library", "browse", { browseId: "FEmusic_liked_playlists" }, (raw) => {
+      const shelves = parseYtmShelvesClient(raw);
+      const playlists = [];
+      shelves.forEach(s => s.items.forEach(it => playlists.push(it)));
+      return { success: true, authenticated: Boolean(this.cookie), shelves, playlists };
+    });
+  },
+
+  async fetchPlaylist(id) {
+    const cleanId = String(id || "").trim();
+    const bId = cleanId.startsWith("VL") || cleanId.startsWith("MPRE") || cleanId.startsWith("FE") ? cleanId : `VL${cleanId}`;
+    return await this.requestBackendOrNative(`/api/ytmusic/playlist?id=${encodeURIComponent(cleanId)}`, "browse", { browseId: bId }, (raw) => {
+      const hdr = raw?.header?.musicResponsiveHeaderRenderer || raw?.header?.musicDetailHeaderRenderer || {};
+      const shelves = parseYtmShelvesClient(raw);
+      const tracks = [];
+      shelves.forEach(s => s.items.forEach(it => { if (it.videoId) tracks.push(it); }));
+      return {
+        success: true,
+        playlist: {
+          id: bId,
+          title: ytmRunsText(hdr.title) || "YouTube Music Playlist",
+          name: ytmRunsText(hdr.title) || "YouTube Music Playlist",
+          author: ytmRunsText(hdr.straplineTextOne || hdr.subtitle) || "YouTube Music",
+          artworkUrl: ytmBestThumb(hdr) !== "logo.png" ? ytmBestThumb(hdr) : (tracks[0]?.artworkUrl || "logo.png"),
+          tracks,
+          trackCount: tracks.length,
+          source: "ytmusic"
+        }
+      };
+    });
+  },
+
+  async search(query, type = "songs") {
+    const paramsMap = { songs: "EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D", playlists: "EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D" };
+    return await this.requestBackendOrNative(`/api/ytmusic/search?q=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`, "search", { query, ...(paramsMap[type] ? { params: paramsMap[type] } : {}) }, (raw) => {
+      const shelves = parseYtmShelvesClient(raw);
+      const results = [];
+      shelves.forEach(s => s.items.forEach(it => results.push(it)));
+      return { success: true, results };
+    });
+  },
+
+  async suggestions(query) {
+    return await this.requestBackendOrNative(`/api/ytmusic/suggestions?q=${encodeURIComponent(query)}`, "music/get_search_suggestions", { input: query }, (raw) => {
+      const sugs = [];
+      (raw?.contents || []).forEach(sec => {
+        (sec?.searchSuggestionsSectionRenderer?.contents || []).forEach(c => {
+          const t = ytmRunsText(c?.searchSuggestionRenderer?.suggestion).trim();
+          if (t) sugs.push(t);
+        });
+      });
+      return { success: true, suggestions: Array.from(new Set(sugs)).slice(0, 8) };
+    });
+  }
+};
+window.YtmClient = YtmClient;
+
+window.handleYtMusicCookieLogin = async function(cookieStr) {
+  if (!cookieStr || !cookieStr.trim()) return;
+  const cleanCookie = cookieStr.trim();
+  YtmClient.cookie = cleanCookie;
+  localStorage.setItem("ahm_ytm_cookie", cleanCookie);
+  try { window.AndroidAudioBridge?.setYtMusicCookie?.(cleanCookie); } catch (_) {}
+
+  showToast("Verifying Google YouTube Music account...");
+  try {
+    const res = await fetch(resolveApiUrl("/api/ytmusic/auth"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cookie: cleanCookie })
+    });
+    const data = await res.json();
+    if (data?.success && data.account) {
+      YtmClient.account = data.account;
+      localStorage.setItem("ahm_ytm_account", JSON.stringify(data.account));
+    }
+  } catch (_) {}
+
+  if (!YtmClient.account) {
+    await YtmClient.fetchAccount();
+  }
+
+  const acc = YtmClient.account || { authenticated: true, name: "Google Listener", email: "", avatar: "logo.png" };
+  YtmClient.account = acc;
+  localStorage.setItem("ahm_ytm_account", JSON.stringify(acc));
+  currentUser = {
+    id: acc.email || "ytm_google_user",
+    username: acc.handle || acc.name || "ytm_user",
+    displayName: acc.name || "Google Listener",
+    email: acc.email || "",
+    avatar: acc.avatar || "logo.png",
+    type: "google"
+  };
+  localStorage.setItem("ahm_cached_user", JSON.stringify(currentUser));
+  updateUserProfileUI();
+  renderYtMusicAccountCard();
+  if (document.getElementById("modalUserProfile")?.style.display === "flex") openProfileModal();
+  loadYtmHomeShelves(true);
+  if (currentActiveView === "ytmusic") loadYtMusicViewTab(YtmClient.activeTab);
+  showToast(`Signed in to YouTube Music as ${acc.name || "Google User"}`);
+};
+
+function triggerGoogleYtMusicLogin() {
+  if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.openYtMusicLogin === "function") {
+    window.AndroidAudioBridge.openYtMusicLogin();
+    return;
+  }
+  const cookieInput = window.prompt("Sign in at music.youtube.com and paste your session Cookie (containing SAPISID) to connect YouTube Music:");
+  if (cookieInput && cookieInput.trim()) {
+    window.handleYtMusicCookieLogin(cookieInput.trim());
+  }
+}
+window.triggerGoogleYtMusicLogin = triggerGoogleYtMusicLogin;
+
+async function logoutYtMusicAccount() {
+  YtmClient.cookie = "";
+  YtmClient.account = null;
+  YtmClient.homeCache = null;
+  localStorage.removeItem("ahm_ytm_cookie");
+  localStorage.removeItem("ahm_ytm_account");
+  try { window.AndroidAudioBridge?.clearYtMusicCookie?.(); } catch (_) {}
+  try { await fetch(resolveApiUrl("/api/ytmusic/logout"), { method: "POST" }); } catch (_) {}
+  renderYtMusicAccountCard();
+  if (currentActiveView === "ytmusic") loadYtMusicViewTab(YtmClient.activeTab);
+  if (document.getElementById("modalUserProfile")?.style.display === "flex") openProfileModal();
+  showToast("Disconnected Google YouTube Music account");
+}
+window.logoutYtMusicAccount = logoutYtMusicAccount;
+
+let _quickPicksTrackList = [];
+function renderHomeQuickPicks(tracks, customHeading = null) {
+  const grid = document.getElementById("gridHomeQuickPicks");
+  if (!grid || !Array.isArray(tracks) || tracks.length === 0) return;
+
+  _quickPicksTrackList = tracks.slice(0, 20);
+  const headingEl = document.querySelector("#sectionHomeQuickPicks .simpmusic-shelf-heading");
+  if (headingEl && customHeading) headingEl.textContent = customHeading;
+
+  grid.innerHTML = "";
+  _quickPicksTrackList.forEach((t, idx) => {
+    const row = document.createElement("div");
+    row.className = "simpmusic-qp-row";
+    const art = t.artworkUrl || t.playlistCover || "logo.png";
+    const artist = t.author || t.artist || "SimpleMusic";
+    row.innerHTML = `
+      <img class="simpmusic-qp-art" src="${escapeHtml(art)}" alt="" loading="lazy" onerror="this.src='logo.png'">
+      <div class="simpmusic-qp-info">
+        <div class="simpmusic-qp-title">${escapeHtml(t.title || "Track")}</div>
+        <div class="simpmusic-qp-artist">${escapeHtml(artist)}</div>
+      </div>
+      <button type="button" class="simpmusic-qp-more" title="Add to Queue">+</button>
+    `;
+    row.querySelector(".simpmusic-qp-more")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dispatchEnqueue(t.videoId ? t : (t.query || `${t.title} ${artist}`));
+    });
+    row.addEventListener("click", () => {
+      dispatchPlayNow(t.videoId ? t : (t.query || `${t.title} ${artist}`), "filterless");
+      const upNext = _quickPicksTrackList.slice(idx + 1).map(x => x.videoId ? x : ({ title: x.title, author: x.author || x.artist, artworkUrl: x.artworkUrl || x.playlistCover || "logo.png", query: x.query || `${x.title} ${x.author || x.artist}` }));
+      if (upNext.length > 0 && typeof BrowserPlayer !== "undefined") {
+        BrowserPlayer.queue = upNext;
+        if (typeof renderQueueView === "function") renderQueueView();
+      }
+    });
+    grid.appendChild(row);
+  });
+}
+window.renderHomeQuickPicks = renderHomeQuickPicks;
+
+function buildSimpMusicShelfHtmlElement(shelf) {
+  const sec = document.createElement("section");
+  sec.className = "ytm-shelf-block";
+  const strap = shelf.strapline ? `<div class="simpmusic-shelf-strapline">${escapeHtml(shelf.strapline)}</div>` : "";
+  const firstSong = shelf.items?.find(x => x.videoId);
+  sec.innerHTML = `
+    <div class="simpmusic-shelf-head">
+      <div>${strap}<h2 class="simpmusic-shelf-heading">${escapeHtml(shelf.title || "Mixes")}</h2></div>
+      ${firstSong ? `<button type="button" class="simpmusic-playall-pill">Play all</button>` : ""}
+    </div>
+    <div class="ytm-shelf-row"></div>
+  `;
+  if (firstSong) {
+    sec.querySelector(".simpmusic-playall-pill")?.addEventListener("click", () => {
+      const songs = shelf.items.filter(x => x.videoId);
+      if (songs.length === 0) return;
+      dispatchPlayNow(songs[0], "filterless");
+      if (typeof BrowserPlayer !== "undefined") {
+        BrowserPlayer.queue = songs.slice(1);
+        if (typeof renderQueueView === "function") renderQueueView();
+      }
+    });
+  }
+  const row = sec.querySelector(".ytm-shelf-row");
+  (shelf.items || []).forEach(it => {
+    const card = document.createElement("div");
+    card.className = `ytm-shelf-card ${it.type === "artist" ? "is-artist" : ""}`;
+    card.innerHTML = `
+      <img src="${escapeHtml(it.artworkUrl || "logo.png")}" alt="" loading="lazy" onerror="this.src='logo.png'">
+      <div class="ytm-shelf-card-title">${escapeHtml(it.title || "")}</div>
+      <div class="ytm-shelf-card-sub">${escapeHtml(it.author || "YouTube Music")}</div>
+    `;
+    card.addEventListener("click", () => {
+      if (it.videoId) {
+        dispatchPlayNow(it, "filterless");
+      } else {
+        openYtMusicPlaylist(it);
+      }
+    });
+    row.appendChild(card);
+  });
+  return sec;
+}
+
+async function openYtMusicPlaylist(plItem) {
+  const id = plItem?.browseId || plItem?.playlistId || plItem?.id;
+  if (!id) return;
+  showToast(`Opening ${plItem.title || "Playlist"}...`);
+  try {
+    const data = await YtmClient.fetchPlaylist(id);
+    if (data?.playlist && Array.isArray(data.playlist.tracks) && data.playlist.tracks.length > 0) {
+      openPlaylist(data.playlist);
+      return;
+    }
+  } catch (_) {}
+  if (plItem.url) {
+    loadAndOpenSearchPlaylist(plItem);
+  }
+}
+window.openYtMusicPlaylist = openYtMusicPlaylist;
+
+async function loadYtmHomeShelves(force = false) {
+  const container = document.getElementById("ytmHomeDynamicShelves");
+  if (!container) return;
+  try {
+    const data = await YtmClient.fetchHome(force);
+    const shelves = data?.shelves || [];
+    if (shelves.length === 0) return;
+
+    const qpShelf = shelves.find(s => /quick\s*picks|song\s*mixes|trending/i.test(s.title) && s.items?.some(i => i.videoId));
+    if (qpShelf) {
+      const songsOnly = qpShelf.items.filter(i => i.videoId);
+      if (songsOnly.length >= 4) {
+        renderHomeQuickPicks(songsOnly, qpShelf.title || "Quick picks");
+      }
+    }
+
+    container.innerHTML = "";
+    shelves
+      .filter(s => s !== qpShelf && s.items?.length > 0)
+      .slice(0, 4)
+      .forEach(shelf => container.appendChild(buildSimpMusicShelfHtmlElement(shelf)));
+  } catch (_) {}
+}
+window.loadYtmHomeShelves = loadYtmHomeShelves;
+
+function renderYtMusicAccountCard() {
+  const card = document.getElementById("ytmAccountCard");
+  if (!card) return;
+  const isLoggedIn = Boolean(YtmClient.cookie || YtmClient.account?.authenticated);
+  const acc = YtmClient.account || {};
+  if (isLoggedIn) {
+    card.innerHTML = `
+      <div class="ytm-acc-left">
+        <img class="ytm-acc-avatar" src="${escapeHtml(acc.avatar || "logo.png")}" onerror="this.src='logo.png'">
+        <div style="min-width:0;">
+          <div style="font-size:0.98rem; font-weight:800; color:var(--text-primary);">${escapeHtml(acc.name || "Google YouTube Music")}</div>
+          <div style="font-size:0.78rem; color:var(--text-secondary);">${escapeHtml(acc.email || acc.handle || "Connected • Personalized YTM Sync Active")}</div>
+        </div>
+      </div>
+      <button type="button" class="simpmusic-playall-pill" onclick="logoutYtMusicAccount()">Sign Out</button>
+    `;
+  } else {
+    card.innerHTML = `
+      <div class="ytm-acc-left">
+        <div class="ytm-acc-avatar" style="display:flex;align-items:center;justify-content:center;color:var(--simpmusic-seed);font-weight:800;">▶</div>
+        <div style="min-width:0;">
+          <div style="font-size:0.98rem; font-weight:800; color:var(--text-primary);">YouTube Music</div>
+          <div style="font-size:0.78rem; color:var(--text-secondary);">Sign in with Google for personalized Home, Liked Music &amp; Library</div>
+        </div>
+      </div>
+      <button type="button" class="btn-google-ytm-signin" id="btnYtmGoogleSignIn" onclick="triggerGoogleYtMusicLogin()">Sign in with Google</button>
+    `;
+  }
+}
+
+async function loadYtMusicViewTab(tab = "home", force = false) {
+  YtmClient.activeTab = tab;
+  document.querySelectorAll("#ytmSubTabs [data-ytmtab]").forEach(b => {
+    b.classList.toggle("active", b.getAttribute("data-ytmtab") === tab);
+  });
+  const content = document.getElementById("ytmRouteContent");
+  if (!content) return;
+  content.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-secondary);">Loading YouTube Music ${escapeHtml(tab)}...</div>`;
+
+  try {
+    if (tab === "home" || tab === "explore") {
+      const data = tab === "explore" ? await YtmClient.fetchExplore() : await YtmClient.fetchHome(force);
+      const shelves = data?.shelves || [];
+      content.innerHTML = "";
+      if (shelves.length === 0) {
+        content.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-secondary);">No items loaded yet. Tap Sync YTM to retry.</div>`;
+        return;
+      }
+      shelves.forEach(s => content.appendChild(buildSimpMusicShelfHtmlElement(s)));
+    } else if (tab === "liked") {
+      const data = await YtmClient.fetchLiked();
+      if (!data.authenticated && (!data.tracks || data.tracks.length === 0)) {
+        content.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-secondary);">Sign in with Google above to sync your YouTube Music Liked Songs.<br><br><button type="button" class="btn-google-ytm-signin" onclick="triggerGoogleYtMusicLogin()">Sign in with Google</button></div>`;
+        return;
+      }
+      const tracks = data.tracks || [];
+      content.innerHTML = "";
+      tracks.forEach((t, i) => {
+        const row = document.createElement("div");
+        row.className = "simpmusic-qp-row";
+        row.innerHTML = `
+          <img class="simpmusic-qp-art" src="${escapeHtml(t.artworkUrl || "logo.png")}" onerror="this.src='logo.png'">
+          <div class="simpmusic-qp-info">
+            <div class="simpmusic-qp-title">${escapeHtml(t.title)}</div>
+            <div class="simpmusic-qp-artist">${escapeHtml(t.author || "YouTube Music")}</div>
+          </div>
+        `;
+        row.addEventListener("click", () => {
+          dispatchPlayNow(t, "filterless");
+          if (typeof BrowserPlayer !== "undefined") BrowserPlayer.queue = tracks.slice(i + 1);
+        });
+        content.appendChild(row);
+      });
+    } else if (tab === "library") {
+      const data = await YtmClient.fetchLibrary();
+      if (!data.authenticated && (!data.playlists || data.playlists.length === 0)) {
+        content.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-secondary);">Sign in with Google above to access your YouTube Music playlists.<br><br><button type="button" class="btn-google-ytm-signin" onclick="triggerGoogleYtMusicLogin()">Sign in with Google</button></div>`;
+        return;
+      }
+      content.innerHTML = `<div class="simpmusic-lib-playlist-grid" id="ytmLibGrid"></div>`;
+      const g = content.querySelector("#ytmLibGrid");
+      (data.playlists || []).forEach(pl => {
+        const card = document.createElement("div");
+        card.className = "simpmusic-lib-playlist-card";
+        card.innerHTML = `
+          <img src="${escapeHtml(pl.artworkUrl || "logo.png")}" onerror="this.src='logo.png'">
+          <div class="simpmusic-lib-playlist-name">${escapeHtml(pl.title || "Playlist")}</div>
+          <div class="simpmusic-lib-playlist-desc">${escapeHtml(pl.author || "YouTube Music")}</div>
+        `;
+        card.addEventListener("click", () => openYtMusicPlaylist(pl));
+        g.appendChild(card);
+      });
+    }
+  } catch (err) {
+    content.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-secondary);">Could not load YouTube Music (${escapeHtml(err.message)})</div>`;
+  }
+}
+window.loadYtMusicViewTab = loadYtMusicViewTab;
 
 
 // Environment Detection alias
@@ -3500,6 +4100,13 @@ function switchView(viewName, addToHistory = true, isForward = false) {
     if (el) el.style.display = "block";
     document.getElementById("mobileNavLibrary")?.classList.add("active");
     renderLibraryHubView();
+  } else if (viewName === "ytmusic") {
+    const el = document.getElementById("viewYtMusic");
+    if (el) el.style.display = "block";
+    document.getElementById("navLinkYtMusic")?.classList.add("active");
+    document.getElementById("mobileNavYtMusic")?.classList.add("active");
+    renderYtMusicAccountCard();
+    loadYtMusicViewTab(YtmClient.activeTab || "home");
   } else if (viewName === "liked") {
     const el = document.getElementById("viewLiked");
     if (el) el.style.display = "block";
@@ -4533,6 +5140,9 @@ async function loadDailySpotifyTrending(forceRefresh = false) {
       window.spotifyDailyTrending = data;
       renderDailyTrendingSpotify();
       renderHotTracksPills();
+      if (Array.isArray(data.topTracks) && data.topTracks.length > 0 && document.getElementById("gridHomeQuickPicks")?.children.length === 0) {
+        renderHomeQuickPicks(data.topTracks);
+      }
       renderSpotifyRadioStations();
       updateTrendingMetaBadge();
       renderSidebarLibrary("playlists");
@@ -5794,7 +6404,12 @@ function renderSearchResultsTracks(results, q) {
 }
 
 async function handleSearch(query) {
-  const q = (query || "").trim();
+  const parsed = parseSearchQueryAndFilterFrontend(query, currentFilterMode);
+  const q = parsed.query;
+  if (parsed.mode !== currentFilterMode && /^([#*~])/.test((query || "").trim())) {
+    currentFilterMode = parsed.mode;
+    syncFilterChipUI(currentFilterMode);
+  }
   const searchSec = document.getElementById("searchResultsSection");
   const searchBody = document.getElementById("searchResultsBody");
   const searchPlaylistsSec = document.getElementById("searchPlaylistsSection");
@@ -5802,11 +6417,13 @@ async function handleSearch(query) {
   const searchPlaylistsBadge = document.getElementById("searchPlaylistsCountBadge");
   const searchFilterBadge = document.getElementById("searchResultFilterBadge");
   const browseCat = document.getElementById("browseCategoriesSection");
+  const sugRow = document.getElementById("searchSuggestionsRow");
 
   if (!q) {
     if (searchSec) searchSec.style.display = "none";
     if (searchPlaylistsSec) searchPlaylistsSec.style.display = "none";
     if (browseCat) browseCat.style.display = "block";
+    if (sugRow) { sugRow.style.display = "none"; sugRow.innerHTML = ""; }
     return;
   }
 
@@ -5833,39 +6450,85 @@ async function handleSearch(query) {
     searchBody.innerHTML = `<tr><td colspan="4" style="color: var(--text-subdued); padding: 24px; text-align: center;"><div style="display:inline-flex; align-items:center; gap:8px;"><span class="pulse-dot"></span> Searching for "${escapeHtml(q)}"...</div></td></tr>`;
   }
 
-  // 1. FAST STREAM: Fetch Tracks in Parallel (Resolves instantly in ~150ms)
+  // Live YouTube Music Autocomplete Suggestions
+  YtmClient.suggestions(q).then(sData => {
+    if (currentSignal.aborted || !sugRow) return;
+    const sugs = sData?.suggestions || [];
+    if (sugs.length === 0) {
+      sugRow.style.display = "none";
+      return;
+    }
+    sugRow.innerHTML = "";
+    sugs.slice(0, 6).forEach(s => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ytm-suggestion-chip";
+      chip.textContent = s;
+      chip.addEventListener("click", () => {
+        const mIn = document.getElementById("masterSearchInput");
+        const pIn = document.getElementById("inPageSearchInput");
+        if (mIn) mIn.value = s;
+        if (pIn) pIn.value = s;
+        handleSearch(s);
+      });
+      sugRow.appendChild(chip);
+    });
+    sugRow.style.display = "flex";
+  }).catch(() => {});
+
+  // 1. FAST STREAM: Fetch Tracks + YouTube Music fallback
   fetch(resolveApiUrl(`/api/search?type=tracks&q=${encodeURIComponent(q)}&filterMode=${encodeURIComponent(currentFilterMode)}`), {
     signal: currentSignal
   })
     .then(r => r.json())
-    .then(data => {
+    .then(async data => {
       if (currentSignal.aborted || data.dropped) return;
-      if (data.success && Array.isArray(data.results)) {
-        renderSearchResultsTracks(data.results, q);
-      } else {
-        renderSearchResultsTracks([], q);
+      let results = (data.success && Array.isArray(data.results)) ? data.results : [];
+      if (results.length === 0 && currentFilterMode === "filterless") {
+        try {
+          const ytmData = await YtmClient.search(q, "songs");
+          if (ytmData?.results?.length) results = ytmData.results;
+        } catch (_) {}
       }
+      renderSearchResultsTracks(results, q);
     })
-    .catch(err => {
+    .catch(async err => {
       if (err.name === "AbortError" || currentSignal.aborted) return;
+      try {
+        const ytmData = await YtmClient.search(q, "songs");
+        if (ytmData?.results?.length) {
+          renderSearchResultsTracks(ytmData.results, q);
+          return;
+        }
+      } catch (_) {}
       if (searchBody) searchBody.innerHTML = `<tr><td colspan="4" style="color: var(--text-subdued); padding: 24px; text-align: center;">Track search error: ${escapeHtml(err.message)}</td></tr>`;
     });
 
-  // 2. PARALLEL STREAM: Fetch Playlists in Parallel (Resolves in ~180-250ms)
+  // 2. PARALLEL STREAM: Fetch Playlists + YouTube Music playlists fallback
   fetch(resolveApiUrl(`/api/search?type=playlists&q=${encodeURIComponent(q)}&filterMode=${encodeURIComponent(currentFilterMode)}`), {
     signal: currentSignal
   })
     .then(r => r.json())
-    .then(data => {
+    .then(async data => {
       if (currentSignal.aborted || data.dropped) return;
-      if (data.success && Array.isArray(data.playlists)) {
-        renderSearchResultsPlaylists(data.playlists, q);
-      } else {
-        renderSearchResultsPlaylists([], q);
+      let playlists = (data.success && Array.isArray(data.playlists)) ? data.playlists : [];
+      if (playlists.length === 0) {
+        try {
+          const ytmPl = await YtmClient.search(q, "playlists");
+          if (ytmPl?.results?.length) playlists = ytmPl.results;
+        } catch (_) {}
       }
+      renderSearchResultsPlaylists(playlists, q);
     })
-    .catch(err => {
+    .catch(async err => {
       if (err.name === "AbortError" || currentSignal.aborted) return;
+      try {
+        const ytmPl = await YtmClient.search(q, "playlists");
+        if (ytmPl?.results?.length) {
+          renderSearchResultsPlaylists(ytmPl.results, q);
+          return;
+        }
+      } catch (_) {}
       if (searchPlaylistsSec) searchPlaylistsSec.style.display = "none";
     });
 }
@@ -6569,6 +7232,19 @@ function openProfileModal() {
         </label>
       </div>
 
+      <!-- YouTube Music & Google Sign-In Section -->
+      <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-medium); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+        <div style="min-width:0;">
+          <div style="font-size: 0.86rem; font-weight: 800; color: var(--text-primary);">Google &amp; YouTube Music</div>
+          <div style="font-size: 0.74rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            ${(YtmClient.cookie || YtmClient.account?.authenticated) ? `Signed in as ${escapeHtml(YtmClient.account?.name || YtmClient.account?.email || "Google User")}` : "Sign in for YTM Liked Songs & Library"}
+          </div>
+        </div>
+        ${(YtmClient.cookie || YtmClient.account?.authenticated)
+          ? `<button type="button" id="btnProfileYtmDisconnect" class="btn-eq-reset" style="padding: 7px 12px; font-size: 0.76rem; white-space: nowrap;">Disconnect</button>`
+          : `<button type="button" id="btnProfileYtmGoogleLogin" class="btn-google-ytm-signin" style="padding: 7px 14px; font-size: 0.76rem;">Google Login</button>`}
+      </div>
+
       <!-- Backend Server Endpoint (Localhost or Custom URL, No Login Required) -->
       <div style="background: var(--bg-card-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
         <div style="font-size: 0.86rem; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">Backend Server URL</div>
@@ -6599,6 +7275,8 @@ function openProfileModal() {
     });
 
     document.getElementById("modalBtnLogout")?.addEventListener("click", handleLogout);
+    document.getElementById("btnProfileYtmGoogleLogin")?.addEventListener("click", triggerGoogleYtMusicLogin);
+    document.getElementById("btnProfileYtmDisconnect")?.addEventListener("click", logoutYtMusicAccount);
 
     document.getElementById("btnSaveBackendServerUrl")?.addEventListener("click", () => {
       const val = (document.getElementById("inputBackendServerUrl")?.value || "").trim();
@@ -8638,8 +9316,10 @@ function initEventListeners() {
 
   inPageSearch?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      e.preventDefault();
       const val = (inPageSearch.value || "").trim();
       if (!val) return;
+      clearTimeout(searchDebounceTimer);
       if (isSpotifyUrl(val)) {
         inPageSearch.value = "";
         if (inPageClear) inPageClear.style.display = "none";
@@ -8649,7 +9329,8 @@ function initEventListeners() {
         if (inPageClear) inPageClear.style.display = "none";
         playYouTubeLink(val, true, activeSystemChannel);
       } else {
-        dispatchPlayNow(val, currentFilterMode);
+        handleSearch(val);
+        inPageSearch.blur();
       }
     }
   });
@@ -8672,8 +9353,10 @@ function initEventListeners() {
 
   searchInput?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
+      e.preventDefault();
       const val = (searchInput.value || "").trim();
       if (!val) return;
+      clearTimeout(searchDebounceTimer);
       if (isSpotifyUrl(val)) {
         searchInput.value = "";
         clearBtn?.classList.remove("visible");
@@ -8683,7 +9366,8 @@ function initEventListeners() {
         clearBtn?.classList.remove("visible");
         playYouTubeLink(val, true, activeSystemChannel);
       } else {
-        dispatchPlayNow(val, currentFilterMode);
+        switchView("search");
+        handleSearch(val);
       }
     }
   });
@@ -8733,6 +9417,10 @@ function initEventListeners() {
   document.getElementById("navLinkQuran")?.addEventListener("click", (e) => {
     e.preventDefault();
     switchView("quran");
+  });
+  document.getElementById("navLinkYtMusic")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchView("ytmusic");
   });
 
   // Sidebar Library Filter Pills
@@ -9089,10 +9777,28 @@ function initEventListeners() {
 
   // Mobile Bottom Navigation (4 tabs)
   document.getElementById("mobileNavHome")?.addEventListener("click", () => switchView("home"));
+  document.getElementById("mobileNavYtMusic")?.addEventListener("click", () => switchView("ytmusic"));
   document.getElementById("mobileNavSearch")?.addEventListener("click", () => switchView("search"));
   document.getElementById("mobileNavQueue")?.addEventListener("click", () => switchView("queue"));
   document.getElementById("mobileNavLibrary")?.addEventListener("click", () => {
     switchView("library");
+  });
+
+  document.querySelectorAll("#ytmSubTabs [data-ytmtab]").forEach(btn => {
+    btn.addEventListener("click", () => loadYtMusicViewTab(btn.getAttribute("data-ytmtab") || "home"));
+  });
+  document.getElementById("btnYtmRefreshView")?.addEventListener("click", () => {
+    renderYtMusicAccountCard();
+    loadYtMusicViewTab(YtmClient.activeTab || "home", true);
+  });
+  document.getElementById("btnHomeQuickPicksPlayAll")?.addEventListener("click", () => {
+    if (_quickPicksTrackList.length === 0) return;
+    const first = _quickPicksTrackList[0];
+    dispatchPlayNow(first.videoId ? first : (first.query || `${first.title} ${first.author || first.artist}`), "filterless");
+    if (typeof BrowserPlayer !== "undefined") {
+      BrowserPlayer.queue = _quickPicksTrackList.slice(1);
+      if (typeof renderQueueView === "function") renderQueueView();
+    }
   });
 
   // Spotify Feature 1: Time-Synced Karaoke Lyrics Listeners
@@ -9618,7 +10324,7 @@ function handleHashRoute() {
     if (radioSec) radioSec.scrollIntoView({ behavior: "smooth" });
     return;
   }
-  if (["home", "search", "quran", "queue", "liked", "library"].includes(hash)) {
+  if (["home", "search", "quran", "queue", "liked", "library", "ytmusic"].includes(hash)) {
     if (typeof switchView === "function") switchView(hash);
   }
 }
@@ -9871,6 +10577,8 @@ document.addEventListener("DOMContentLoaded", () => {
   initMouseHoverEffects();
   initMouseClickEffect();
   initUserAuth();
+  YtmClient.restoreFromStorage();
+  loadYtmHomeShelves(false);
   registerPwaServiceWorker();
   handleHashRoute();
 
@@ -9891,7 +10599,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (masterIn) masterIn.value = qMap[mood];
         if (pageIn) pageIn.value = qMap[mood];
         switchView("search");
-        if (typeof performLiveSearch === "function") performLiveSearch(qMap[mood]);
+        if (typeof handleSearch === "function") handleSearch(qMap[mood]);
       } else {
         document.getElementById("viewHome")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }

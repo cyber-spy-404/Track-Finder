@@ -1392,6 +1392,34 @@ async function verifyDiscordServerMember(client, guildId, query) {
   };
 }
 
+function setYtmAuth(userId, cookie, account) {
+  const id = userId || "local_guest_default";
+  const user = users[id] || getOrCreateUser({
+    id,
+    username: "guest",
+    displayName: "Guest Listener",
+    avatar: "logo.png",
+    type: "guest"
+  });
+  if (!cookie && !account) {
+    delete user.ytmAuth;
+  } else {
+    user.ytmAuth = {
+      cookie: cookie || "",
+      account: account || null,
+      updatedAt: Date.now()
+    };
+  }
+  saveUsers();
+  return user.ytmAuth || null;
+}
+
+function getYtmAuth(userId) {
+  const id = userId || "local_guest_default";
+  const user = users[id];
+  return user?.ytmAuth || null;
+}
+
 module.exports = {
   getOrCreateUser,
   createSession,
@@ -1417,6 +1445,8 @@ module.exports = {
   hashPassword,
   verifyPassword,
   rehydrateUser,
+  setYtmAuth,
+  getYtmAuth,
   initMongo,
   MASTER_GENRE_CATALOG
 };

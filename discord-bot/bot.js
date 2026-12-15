@@ -28,6 +28,7 @@ const {
 } = require("./islamicFilter");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 const userStore = require("./userStore");
+const ytmBackend = require("../shared/ytmusicBackend");
 
 const spotifyUrlInfo = require("spotify-url-info")(fetch);
 const spotifyTrending = require("./spotifyTrending");
@@ -54,7 +55,10 @@ const httpKeepAliveAgent = new http.Agent({
 const searchCache = new Map();
 const searchPlaylistCache = new Map();
 async function searchYouTubeMulti(query, limit = 20) {
-  const cacheKey = (query || "").trim().toLowerCase();
+  const parsedQ = ytmBackend.parseSearchQueryAndFilter(query);
+  const cleanQ = (parsedQ.query || "").trim();
+  if (!cleanQ) return [];
+  const cacheKey = cleanQ.toLowerCase();
   if (searchCache.has(cacheKey)) {
     const cached = searchCache.get(cacheKey);
     if (Date.now() - cached.time < 3600000 && Array.isArray(cached.results) && cached.results.length >= limit) {
@@ -63,7 +67,7 @@ async function searchYouTubeMulti(query, limit = 20) {
   }
 
   // Instant Surah Injection: If query is an authentic Quran Surah, resolve directly to Quran CDN
-  const surahInfo = resolveSurahInfo(query);
+  const surahInfo = resolveSurahInfo(cleanQ);
   if (surahInfo) {
     const sNum = surahInfo.number;
     const padded = String(sNum).padStart(3, "0");
@@ -83,12 +87,25 @@ async function searchYouTubeMulti(query, limit = 20) {
     return [directSurahTrack];
   }
 
+  // Fast path 0: Real YouTube Music InnerTube Search (~250ms, official YTM catalog)
+  try {
+    const ytmSongs = await ytmBackend.searchYtm(cleanQ, "songs", limit);
+    if (Array.isArray(ytmSongs) && ytmSongs.length > 0) {
+      ytmSongs.sort((a, b) =>
+        ytmBackend.scoreTrackSearchRelevance(cleanQ, b.title, b.author || "", "ytmusic") -
+        ytmBackend.scoreTrackSearchRelevance(cleanQ, a.title, a.author || "", "ytmusic")
+      );
+      searchCache.set(cacheKey, { time: Date.now(), results: ytmSongs });
+      return ytmSongs.slice(0, limit);
+    }
+  } catch (_) {}
+
   // Fast path 1: Lavalink REST search (ultra-fast, ~900ms, no channel clutter)
   try {
     const lavalinkUrl = process.env.LAVALINK_URL || `http://${process.env.LAVALINK_HOST || "lavalink.jirayu.net"}:${process.env.LAVALINK_PORT || "13592"}`;
     const lAuth = process.env.LAVALINK_AUTH || "youshallnotpass";
-    const isDirectUrl = typeof query === "string" && (query.startsWith("http://") || query.startsWith("https://"));
-    const identifier = isDirectUrl ? encodeURIComponent(query) : `ytsearch:${encodeURIComponent(query)}`;
+    const isDirectUrl = typeof cleanQ === "string" && (cleanQ.startsWith("http://") || cleanQ.startsWith("https://"));
+    const identifier = isDirectUrl ? encodeURIComponent(cleanQ) : `ytsearch:${encodeURIComponent(cleanQ)}`;
 
     const res = await fetch(`${lavalinkUrl}/v4/loadtracks?identifier=${identifier}`, {
       headers: { Authorization: lAuth },
@@ -358,13 +375,15 @@ async function searchPlaylistsMulti(query, limit = 5) {
     }
   }
 
-  // 1. Parallel Fast Search: JioSaavn Playlists and Albums (~150ms)
-  const [saavnPlaylists, saavnAlbums] = await Promise.all([
-    searchJioSaavnPlaylists(query, Math.min(limit, 5)),
-    searchJioSaavnAlbums(query, Math.min(limit, 3))
+  // 1. Parallel Fast Search: YouTube Music Playlists, JioSaavn Playlists and Albums (~180ms)
+  const [ytmPlaylists, saavnPlaylists, saavnAlbums] = await Promise.all([
+    ytmBackend.searchYtm(query, "playlists", Math.min(limit, 5)).catch(() => []),
+    searchJioSaavnPlaylists(query, Math.min(limit, 4)).catch(() => []),
+    searchJioSaavnAlbums(query, Math.min(limit, 3)).catch(() => [])
   ]);
 
   const combined = [];
+  if (ytmPlaylists.length > 0) combined.push(...ytmPlaylists);
   if (saavnPlaylists.length > 0) combined.push(...saavnPlaylists);
   if (saavnAlbums.length > 0) combined.push(...saavnAlbums);
 
@@ -3106,14 +3125,14 @@ const MIME_TYPES = {
 const webServer = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD, PUT, DELETE");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, *");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, X-YTM-Cookie, *");
   res.setHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges");
 
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS, HEAD, PUT, DELETE",
-      "Access-Control-Allow-Headers": "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, *",
+      "Access-Control-Allow-Headers": "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, X-YTM-Cookie, *",
       "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
       "Access-Control-Max-Age": "86400"
     });
@@ -3124,6 +3143,20 @@ const webServer = http.createServer(async (req, res) => {
   let pathname = parsedUrl.pathname;
   if (pathname.length > 1 && pathname.endsWith("/")) {
     pathname = pathname.replace(/\/+$/, "");
+  }
+
+  if (pathname.startsWith("/api/ytmusic")) {
+    const handledYtm = await ytmBackend.handleYtmHttpRequest({
+      req,
+      res,
+      pathname,
+      parsedUrl,
+      getSessionUser,
+      getGuestUser,
+      userStore,
+      GUEST_USER_ID
+    });
+    if (handledYtm) return;
   }
   // Lightweight Keep-Alive / Health Endpoint (For Render Cron & Uptime Monitors)
   if (pathname === "/api/health" || pathname === "/health" || pathname === "/ping" || pathname === "/api/ping") {
@@ -3164,8 +3197,9 @@ const webServer = http.createServer(async (req, res) => {
 
   // Fast Multi-Track & Playlist Search Endpoint (Returns approx 20 tracks and 5 playlists)
   if (pathname === "/api/search" || pathname === "/api/search/tracks" || pathname === "/api/search/playlists") {
-    const q = parsedUrl.searchParams.get("q") || "";
-    const filterMode = parsedUrl.searchParams.get("filterMode") || "filterless";
+    const rawQ = parsedUrl.searchParams.get("q") || "";
+    const reqFilter = parsedUrl.searchParams.get("filterMode") || "filterless";
+    const { query: q, filterMode } = ytmBackend.parseSearchQueryAndFilter(rawQ, reqFilter);
     const type = parsedUrl.searchParams.get("type") || (pathname.includes("tracks") ? "tracks" : pathname.includes("playlists") ? "playlists" : "all");
 
     if (!q) {

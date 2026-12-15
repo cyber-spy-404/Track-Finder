@@ -6,6 +6,7 @@ const { execFile, execSync } = require("child_process");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const userStore = require("./userStore");
+const ytmBackend = require("../shared/ytmusicBackend");
 const spotifyTrending = require("./spotifyTrending");
 const {
   checkBlocked,
@@ -643,44 +644,16 @@ async function searchLavalinkTracks(query, limit = 15, signal = null, prefix = "
   return [];
 }
 
-// Search Relevance Calculator
+// Search Relevance Calculator (delegates to shared SimpMusic YTM relevance engine)
 function calculateSearchRelevance(query, title, author, source) {
-  const qNorm = (query || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
-  const tNorm = (title || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
-  const aNorm = (author || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
-  const qWords = qNorm.split(/\s+/).filter(w => w.length >= 2);
-  if (qWords.length === 0) return 10;
-
-  let score = 0;
-  // Exact full query match in title
-  if (tNorm === qNorm) score += 100;
-  else if (tNorm.startsWith(qNorm) || tNorm.includes(` ${qNorm} `)) score += 80;
-  else if (tNorm.includes(qNorm)) score += 65;
-
-  // Word-by-word matching
-  const matchedInTitle = qWords.filter(w => tNorm.includes(w)).length;
-  const matchedInAuthor = qWords.filter(w => aNorm.includes(w)).length;
-  score += (matchedInTitle / qWords.length) * 50;
-  score += (matchedInAuthor / qWords.length) * 35;
-
-  // Source quality weighting
-  if (source === "youtube") score += 10;
-  if (source === "jiosaavn") score += 14; // High-bitrate 320kbps CD-quality audio
-
-  // Demote covers, parodies, 1-hour loops, reaction videos unless specifically queried
-  if (!qNorm.includes("cover") && tNorm.includes("cover")) score -= 25;
-  if (!qNorm.includes("loop") && (tNorm.includes("1 hour") || tNorm.includes("10 hour") || tNorm.includes("loop"))) score -= 40;
-  if (!qNorm.includes("remix") && (tNorm.includes("remix") || tNorm.includes("mashup"))) score -= 15;
-  if (!qNorm.includes("reaction") && tNorm.includes("reaction")) score -= 60;
-  if (!qNorm.includes("karaoke") && tNorm.includes("karaoke")) score -= 30;
-
-  return score;
+  return ytmBackend.scoreTrackSearchRelevance(query, title, author, source);
 }
 
-// Multi-Source Search (JioSaavn + Lavalink YTM/YT + yt-dlp) with Intelligent Relevance Ranking
+// Multi-Source Search (YouTube Music InnerTube + JioSaavn + yt-dlp fallback) with Relevance Ranking
 async function searchYouTubeMulti(query, limit = 20, signal = null) {
   if (signal?.aborted) return [];
-  const cleanQ = (query || "").trim();
+  const parsedQ = ytmBackend.parseSearchQueryAndFilter(query);
+  const cleanQ = (parsedQ.query || "").trim();
   if (!cleanQ) return [];
 
   const cacheKey = cleanQ.toLowerCase();
@@ -753,37 +726,29 @@ async function searchYouTubeMulti(query, limit = 20, signal = null) {
     });
   }
 
-  // Execute JioSaavn, Lavalink YouTube Music (ytmsearch) and YouTube (ytsearch) in parallel
-  const [saavnResults, ytmResults, ytResults] = await Promise.all([
-    isQueryIslamic ? Promise.resolve([]) : searchJioSaavn(cleanQ, Math.min(limit, 10), signal),
-    searchLavalinkTracks(cleanQ, Math.min(limit, 12), signal, "ytmsearch:"),
-    searchLavalinkTracks(cleanQ, Math.min(limit, 12), signal, "ytsearch:")
+  // Execute JioSaavn + Real YouTube Music InnerTube Search (WEB_REMIX) in parallel
+  const [saavnResults, ytmResults, ytVideoResults] = await Promise.all([
+    isQueryIslamic ? Promise.resolve([]) : searchJioSaavn(cleanQ, Math.min(limit, 10), signal).catch(() => []),
+    ytmBackend.searchYtm(cleanQ, "songs", Math.min(limit, 14), { signal }).catch(() => []),
+    isQueryIslamic ? ytmBackend.searchYtm(cleanQ, "videos", 8, { signal }).catch(() => []) : Promise.resolve([])
   ]);
 
   if (signal?.aborted) return [];
 
   const candidatePool = [];
 
-  // Add JioSaavn results with scoring
+  // Add YouTube Music official songs first with relevance scoring
+  for (const t of [...(ytmResults || []), ...(ytVideoResults || [])]) {
+    if (!t || !t.title) continue;
+    if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
+    const score = calculateSearchRelevance(cleanQ, t.title, t.author || "", "ytmusic");
+    candidatePool.push({ ...t, _score: score });
+  }
+
+  // Add JioSaavn results with relevance scoring
   for (const t of (saavnResults || [])) {
     if (!t || !t.title) continue;
     const score = calculateSearchRelevance(cleanQ, t.title, t.author || t.artist || "", "jiosaavn");
-    candidatePool.push({ ...t, _score: score });
-  }
-
-  // Add YouTube Music results with scoring
-  for (const t of (ytmResults || [])) {
-    if (!t || !t.title) continue;
-    if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
-    const score = calculateSearchRelevance(cleanQ, t.title, t.author || "", "youtube") + 8; // bonus for official YTM release
-    candidatePool.push({ ...t, _score: score });
-  }
-
-  // Add standard YouTube search results with scoring
-  for (const t of (ytResults || [])) {
-    if (!t || !t.title) continue;
-    if (isQueryIslamic && !isIslamicTrack(t) && !isIslamicText(t.title)) continue;
-    const score = calculateSearchRelevance(cleanQ, t.title, t.author || "", "youtube");
     candidatePool.push({ ...t, _score: score });
   }
 
@@ -968,17 +933,18 @@ async function searchPlaylistsMulti(query, limit = 5, signal = null) {
     }
   }
 
-  // 1. Parallel Fast Search: JioSaavn Playlists, JioSaavn Albums & Spotify Local Playlists (~150ms)
-  const [saavnPlaylists, saavnAlbums] = await Promise.all([
-    searchJioSaavnPlaylists(query, Math.min(limit, 5), signal),
-    searchJioSaavnAlbums(query, Math.min(limit, 3), signal)
+  // 1. Parallel Fast Search: YouTube Music Playlists, JioSaavn Playlists, JioSaavn Albums & Spotify Local Playlists
+  const [ytmPlaylists, saavnPlaylists, saavnAlbums] = await Promise.all([
+    ytmBackend.searchYtm(query, "playlists", Math.min(limit, 5), { signal }).catch(() => []),
+    searchJioSaavnPlaylists(query, Math.min(limit, 4), signal).catch(() => []),
+    searchJioSaavnAlbums(query, Math.min(limit, 3), signal).catch(() => [])
   ]);
 
   const spotifyMatches = searchSpotifyLocalPlaylists(query);
 
   const combined = [];
-  // Prioritize verified Spotify match if exact match, otherwise JioSaavn playlists
   if (spotifyMatches.length > 0) combined.push(...spotifyMatches);
+  if (ytmPlaylists.length > 0) combined.push(...ytmPlaylists);
   if (saavnPlaylists.length > 0) combined.push(...saavnPlaylists);
   if (saavnAlbums.length > 0) combined.push(...saavnAlbums);
 
@@ -1209,8 +1175,18 @@ async function resolvePlaylistTracks(playlistUrlOrId, limit = 50, signal = null)
     }
   }
 
-  // Case 4: YouTube Playlist via Lavalink or yt-dlp
+  // Case 4: YouTube / YouTube Music Playlist via InnerTube fast path, fallback to yt-dlp
   const ytPlaylistId = extractYouTubePlaylistId(clean);
+  if (clean.startsWith("VL") || clean.startsWith("MPRE") || clean.startsWith("OLAK") || clean.includes("music.youtube.com/") || ytPlaylistId) {
+    try {
+      const ytmPl = await ytmBackend.getYtmPlaylist(ytPlaylistId || clean, { signal, timeoutMs: 4500 });
+      if (ytmPl && Array.isArray(ytmPl.tracks) && ytmPl.tracks.length > 0) {
+        playlistTracksCache.set(cacheKey, { time: Date.now(), data: ytmPl });
+        return ytmPl;
+      }
+    } catch (_) {}
+  }
+
   let url = clean;
   if (ytPlaylistId) {
     url = `https://www.youtube.com/playlist?list=${ytPlaylistId}`;
@@ -2241,14 +2217,14 @@ const server = http.createServer(async (req, res) => {
   const reqOrigin = req.headers.origin;
   res.setHeader("Access-Control-Allow-Origin", reqOrigin || "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, HEAD, PUT, DELETE");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, *");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, X-YTM-Cookie, *");
   res.setHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges");
 
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": reqOrigin || "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS, HEAD, PUT, DELETE",
-      "Access-Control-Allow-Headers": "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, *",
+      "Access-Control-Allow-Headers": "Content-Type, Range, Authorization, Accept, Origin, X-Requested-With, X-Client-Platform, X-Target-Channel, X-YTM-Cookie, *",
       "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
       "Access-Control-Max-Age": "86400"
     });
@@ -2264,6 +2240,21 @@ const server = http.createServer(async (req, res) => {
   // IP Request Regulation: Hold Single & Last Request Per IP
   const { abortController } = registerIncomingRequest(req, res, pathname, parsedUrl);
   if (abortController?.signal?.aborted || res.headersSent) return;
+
+  // SimpMusic YouTube Music Backend Routes (/api/ytmusic/*)
+  if (pathname.startsWith("/api/ytmusic")) {
+    const handledYtm = await ytmBackend.handleYtmHttpRequest({
+      req,
+      res,
+      pathname,
+      parsedUrl,
+      getSessionUser,
+      getGuestUser,
+      userStore,
+      GUEST_USER_ID
+    });
+    if (handledYtm) return;
+  }
 
   // --------------------------------------------------------------------------
   // API: Instant Audio Stream Proxy (Low-Latency TCP Nodelay + Persistent TLS)
@@ -2841,8 +2832,9 @@ const server = http.createServer(async (req, res) => {
   // --------------------------------------------------------------------------
   if (pathname === "/api/search" || pathname === "/api/search/tracks" || pathname === "/api/search/playlists") {
     if (abortController?.signal?.aborted || res.headersSent) return;
-    const q = parsedUrl.searchParams.get("q") || "";
-    const filterMode = parsedUrl.searchParams.get("filterMode") || "filterless";
+    const rawQ = parsedUrl.searchParams.get("q") || "";
+    const reqFilter = parsedUrl.searchParams.get("filterMode") || "filterless";
+    const { query: q, filterMode } = ytmBackend.parseSearchQueryAndFilter(rawQ, reqFilter);
     const type = parsedUrl.searchParams.get("type") || (pathname.includes("tracks") ? "tracks" : pathname.includes("playlists") ? "playlists" : "all");
 
     if (!q) {
