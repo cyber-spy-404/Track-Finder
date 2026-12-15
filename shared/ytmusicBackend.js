@@ -867,12 +867,140 @@ async function handleYtmHttpRequest({ req, res, pathname, parsedUrl, getSessionU
       sendJson(res, 200, { success: true, videoId, status });
       return true;
     }
+
+    if (pathname === "/api/ytmusic/alternate-ids") {
+      const rawQ = (parsedUrl.searchParams.get("q") || "").trim();
+      const title = (parsedUrl.searchParams.get("title") || "").trim();
+      const artist = (parsedUrl.searchParams.get("artist") || "").trim();
+      const excludeRaw = (parsedUrl.searchParams.get("exclude") || "").trim();
+      const excludeIds = new Set(excludeRaw.split(",").map(s => s.trim()).filter(Boolean));
+      const candidates = await findAlternateEmbeddableYouTubeIds({
+        query: rawQ || [title, artist].filter(Boolean).join(" "),
+        title,
+        artist,
+        excludeIds,
+        cookie: activeCookie
+      });
+      sendJson(res, 200, {
+        success: true,
+        videoIds: candidates.map(c => c.id),
+        candidates
+      });
+      return true;
+    }
   } catch (err) {
     sendJson(res, 500, { success: false, error: err.message });
     return true;
   }
 
   return false;
+}
+
+const GENERIC_UPLOADER_RE = /\b(vevo|topic|official|records|music|entertainment|pictures|films|studios|channel|t-?series|sony|zee|tips|yrf|saregama|shemaroo|speed|eros|lyrical|lyrics|jukebox|trending|youtube|various artists|auto-?generated)\b/i;
+
+function isGenericMusicUploader(name) {
+  const s = (name || "").trim();
+  if (!s || s.length < 2) return true;
+  return GENERIC_UPLOADER_RE.test(s);
+}
+
+async function searchAudiusTracks(query, limit = 5, signal = null) {
+  const cleanQ = (query || "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+  if (!cleanQ || signal?.aborted) return [];
+  try {
+    const url = `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(cleanQ)}&limit=${Math.min(limit, 8)}`;
+    const timeoutSig = AbortSignal.timeout(3000);
+    const fetchSig = signal ? AbortSignal.any([signal, timeoutSig]) : timeoutSig;
+    const res = await fetch(url, { signal: fetchSig });
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const rows = Array.isArray(json?.data) ? json.data : [];
+    return rows
+      .filter(r => r && r.id && r.title && r.is_streamable !== false && (!r.duration || r.duration >= 45))
+      .map(r => {
+        const streamUrl = `https://discoveryprovider.audius.co/v1/tracks/${r.id}/stream`;
+        const art = r.artwork?.["480x480"] || r.artwork?.["150x150"] || "logo.png";
+        return {
+          id: `audius_${r.id}`,
+          title: String(r.title || "").trim(),
+          author: String(r.user?.name || r.user?.handle || "Audius Artist").trim(),
+          duration: Math.round((r.duration || 0) * 1000),
+          artworkUrl: art,
+          streamUrl,
+          rawStreamUrl: streamUrl,
+          source: "audius"
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+async function checkYouTubeVideoEmbeddable(videoId, signal = null) {
+  if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId) || signal?.aborted) return false;
+  try {
+    const timeoutSig = AbortSignal.timeout(2500);
+    const fetchSig = signal ? AbortSignal.any([signal, timeoutSig]) : timeoutSig;
+    const res = await fetch(`https://www.youtube.com/embed/${encodeURIComponent(videoId)}`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+      },
+      signal: fetchSig
+    });
+    if (!res.ok) return false;
+    const html = await res.text();
+    return !/"status":"ERROR"|"status":"UNPLAYABLE"|"status":"LOGIN_REQUIRED"|Video unavailable|Playback on other websites has been disabled|PRIVATE_VIDEO/i.test(html);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function findAlternateEmbeddableYouTubeIds({ query = "", title = "", artist = "", excludeIds = new Set(), cookie = null, signal = null } = {}) {
+  const cleanTitle = (title || query || "").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\|.*$/, "").replace(/\s+/g, " ").trim();
+  const cleanArtist = isGenericMusicUploader(artist) ? "" : (artist || "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+  const baseQuery = (cleanArtist && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase()))
+    ? `${cleanTitle} ${cleanArtist}`.trim()
+    : cleanTitle;
+  if (!baseQuery) return [];
+
+  const [songs, videos, lyricVideos] = await Promise.all([
+    searchYtm(baseQuery, "songs", 6, { cookie, signal }).catch(() => []),
+    searchYtm(baseQuery, "videos", 6, { cookie, signal }).catch(() => []),
+    searchYtm(`${baseQuery} audio`, "videos", 4, { cookie, signal }).catch(() => [])
+  ]);
+
+  const targetWords = cleanTitle.toLowerCase().split(/\s+/).filter(w => w.length >= 3);
+  const badRe = /\b(reaction|review|interview|tutorial|karaoke|instrumental|8d audio|slowed|reverb|teaser|trailer)\b/i;
+  const normalizedExclude = new Set(
+    [...(excludeIds instanceof Set ? excludeIds : [])].map(s => String(s || "").replace(/^yt-/i, "").trim()).filter(Boolean)
+  );
+  const seen = new Set(normalizedExclude);
+  const rawPool = [];
+
+  for (const cand of [...(songs || []), ...(videos || []), ...(lyricVideos || [])]) {
+    if (!cand || !cand.id) continue;
+    const vid = String(cand.id).replace(/^yt-/i, "").trim();
+    if (seen.has(vid) || !/^[a-zA-Z0-9_-]{11}$/.test(vid)) continue;
+    const candText = `${cand.title || ""} ${cand.author || ""}`.toLowerCase();
+    if (!badRe.test(baseQuery) && badRe.test(candText)) continue;
+    if (targetWords.length > 0 && !targetWords.some(w => candText.includes(w))) continue;
+    seen.add(vid);
+    rawPool.push({ ...cand, vid });
+    if (rawPool.length >= 6) break;
+  }
+
+  if (rawPool.length === 0) return [];
+  const checks = await Promise.all(rawPool.map(async (cand) => ({
+    cand,
+    ok: await checkYouTubeVideoEmbeddable(cand.vid, signal)
+  })));
+  return checks.filter(x => x.ok).map(x => ({
+    id: x.cand.vid,
+    title: x.cand.title,
+    author: x.cand.author,
+    artworkUrl: x.cand.artworkUrl,
+    duration: x.cand.duration || 0
+  }));
 }
 
 async function handleGoogleOAuthRoutes({ req, res, pathname, parsedUrl, userStore, port = 3050 }) {
@@ -992,5 +1120,9 @@ module.exports = {
   parseSearchQueryAndFilter,
   scoreTrackSearchRelevance,
   handleYtmHttpRequest,
-  handleGoogleOAuthRoutes
+  handleGoogleOAuthRoutes,
+  isGenericMusicUploader,
+  searchAudiusTracks,
+  checkYouTubeVideoEmbeddable,
+  findAlternateEmbeddableYouTubeIds
 };

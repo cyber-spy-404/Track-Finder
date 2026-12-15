@@ -4019,6 +4019,28 @@ const webServer = http.createServer(async (req, res) => {
         }
       }
 
+      const forceSaavn = parsedUrl.searchParams.get("forceSaavn") === "true";
+      if (forceSaavn) {
+        const saavnList = await searchJioSaavn(q, 5).catch(() => []);
+        const bestSaavn = (saavnList || []).find(r => r && r.streamUrl) || null;
+        const bestAudius = bestSaavn ? null : ((await ytmBackend.searchAudiusTracks(q, 3).catch(() => [])) || []).find(r => r && r.streamUrl);
+        const fastMatch = bestSaavn || bestAudius;
+        if (fastMatch && fastMatch.streamUrl) {
+          res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          return res.end(JSON.stringify({
+            success: true,
+            channel: targetChannel,
+            track: {
+              ...fastMatch,
+              rawStreamUrl: fastMatch.streamUrl,
+              proxyStreamUrl: `/api/stream-audio?channel=${targetChannel}&url=${encodeURIComponent(fastMatch.streamUrl)}`
+            }
+          }));
+        }
+        res.writeHead(404, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+        return res.end(JSON.stringify({ success: false, error: `No fast studio fallback match for "${q}"` }));
+      }
+
       const track = await resolveMediaTrack(q, filterMode, titleParam, artistParam);
       if (track) {
         const shouldSet = parsedUrl.searchParams.get("set") === "true";
@@ -4086,7 +4108,9 @@ function isAllowedAudioUrl(rawUrl) {
       "sndcdn.com",
       "soundcloud.com",
       "scdn.co",
-      "spotifycdn.com"
+      "spotifycdn.com",
+      "audius.co",
+      "theblueprint.xyz"
     ];
 
     const isTrusted = trustedDomains.some(d => hostname === d || hostname.endsWith(`.${d}`));

@@ -124,6 +124,31 @@ function isDirectPlayableAudioUrl(url) {
 }
 window.isDirectPlayableAudioUrl = isDirectPlayableAudioUrl;
 
+function isRealCdnAudioUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  const u = url.trim();
+  if (u.includes("/api/stream-audio") || u.includes("/api/web/stream") || u.includes("/api/mobile/stream")) {
+    try {
+      const dec = decodeURIComponent(u);
+      if (dec.includes("youtube.com/watch") || dec.includes("youtu.be/") || dec.includes("youtube.com/shorts/") || dec.includes("open.spotify.com/")) {
+        return false;
+      }
+    } catch (_) {}
+    return true;
+  }
+  if (u.includes("youtube.com/watch") || u.includes("youtu.be/") || u.includes("youtube.com/shorts/") || u.includes("open.spotify.com/")) {
+    return false;
+  }
+  return u.startsWith("http://") || u.startsWith("https://") || u.startsWith("blob:");
+}
+window.isRealCdnAudioUrl = isRealCdnAudioUrl;
+
+function isGenericMusicUploaderClient(name) {
+  const s = (name || "").trim();
+  if (!s || s.length < 2) return true;
+  return /\b(vevo|topic|official|records|music|entertainment|pictures|films|studios|channel|t-?series|sony|zee|tips|yrf|saregama|shemaroo|speed|eros|lyrical|lyrics|jukebox|trending|youtube|various artists|auto-?generated)\b/i.test(s);
+}
+
 // Universal Duration Parser: Converts "MM:SS", "HH:MM:SS", numbers, or strings into milliseconds
 function parseDurationMs(duration) {
   if (!duration) return 0;
@@ -1501,6 +1526,7 @@ const YouTubeAudioEngine = {
   isPlaying: false,
   currentVideoId: null,
   progressTimer: null,
+  loadTimeoutTimer: null,
   pendingPlayId: null,
 
   init() {
@@ -1513,9 +1539,13 @@ const YouTubeAudioEngine = {
     if (!container) return;
 
     try {
+      const originHeader = (window.location?.origin && window.location.origin.startsWith("http"))
+        ? window.location.origin
+        : undefined;
       this.player = new YT.Player("ytPlayerFrame", {
         height: "1",
         width: "1",
+        host: "https://www.youtube.com",
         playerVars: {
           autoplay: 1,
           controls: 0,
@@ -1523,7 +1553,8 @@ const YouTubeAudioEngine = {
           fs: 0,
           playsinline: 1,
           rel: 0,
-          iv_load_policy: 3
+          iv_load_policy: 3,
+          ...(originHeader ? { origin: originHeader } : {})
         },
         events: {
           onReady: () => {
@@ -1544,16 +1575,36 @@ const YouTubeAudioEngine = {
     }
   },
 
+  clearLoadTimeout() {
+    if (this.loadTimeoutTimer) {
+      clearTimeout(this.loadTimeoutTimer);
+      this.loadTimeoutTimer = null;
+    }
+  },
+
+  startLoadTimeout(videoId) {
+    this.clearLoadTimeout();
+    this.loadTimeoutTimer = setTimeout(() => {
+      if (!this.isPlaying && this.currentVideoId === videoId && typeof BrowserPlayer !== "undefined" && BrowserPlayer.isUsingYt && !BrowserPlayer._userExplicitlyPaused) {
+        console.warn("[YouTubeAudioEngine] Video stalled before playing:", videoId);
+        this.onError({ data: "TIMEOUT" });
+      }
+    }, 12000);
+  },
+
   loadAndPlay(videoId) {
     this.currentVideoId = videoId;
     if (!this.isReady || !this.player || typeof this.player.loadVideoById !== "function") {
       this.pendingPlayId = videoId;
       this.init();
+      this.startLoadTimeout(videoId);
       return;
     }
     try {
+      this.isPlaying = false;
       this.player.loadVideoById(videoId);
       this.player.playVideo();
+      this.startLoadTimeout(videoId);
       if (typeof BrowserPlayer !== "undefined") BrowserPlayer.setBuffering(true);
     } catch (e) {
       console.warn("[YouTubeAudioEngine] loadVideoById error:", e);
@@ -1574,6 +1625,8 @@ const YouTubeAudioEngine = {
 
   stop() {
     this.isPlaying = false;
+    this.pendingPlayId = null;
+    this.clearLoadTimeout();
     this.stopProgressTimer();
     if (this.player && typeof this.player.stopVideo === "function") {
       try { this.player.stopVideo(); } catch (_) {}
@@ -1640,6 +1693,7 @@ const YouTubeAudioEngine = {
     const PS = window.YT?.PlayerState;
     if (event.data === (PS?.PLAYING ?? 1)) {
       this.isPlaying = true;
+      this.clearLoadTimeout();
       if (typeof BrowserPlayer !== "undefined") {
         BrowserPlayer.setBuffering(false);
         BrowserPlayer.onPlay();
@@ -1652,10 +1706,12 @@ const YouTubeAudioEngine = {
       this.startProgressTimer();
     } else if (event.data === (PS?.PAUSED ?? 2)) {
       this.isPlaying = false;
+      this.clearLoadTimeout();
       this.stopProgressTimer();
       if (typeof BrowserPlayer !== "undefined") BrowserPlayer.onPause();
     } else if (event.data === (PS?.ENDED ?? 0)) {
       this.isPlaying = false;
+      this.clearLoadTimeout();
       this.stopProgressTimer();
       if (typeof BrowserPlayer !== "undefined") BrowserPlayer.onEnded();
     } else if (event.data === (PS?.BUFFERING ?? 3)) {
@@ -1666,9 +1722,10 @@ const YouTubeAudioEngine = {
   onError(event) {
     console.warn("[YouTubeAudioEngine] Player error:", event.data);
     this.isPlaying = false;
+    this.clearLoadTimeout();
     this.stopProgressTimer();
     if (typeof BrowserPlayer !== "undefined") {
-      BrowserPlayer.onError({ target: { error: { code: 4, isYtIframe: true, message: `YouTube error code ${event.data}` } } });
+      BrowserPlayer.onError({ target: { error: { code: 4, isYtIframe: true, ytCode: event.data, message: `YouTube error code ${event.data}` } } });
     }
   }
 };
@@ -1712,20 +1769,20 @@ const BrowserPlayer = {
     this.isBuffering = buffering;
     console.log(`[Audio Engine] Buffering state changed: ${buffering}`);
 
-    // Safety Watchdog: Prevent player from getting stuck continuously buffering if network or stream stalls
+    // Safety Watchdog: Recover stalled HTML5 audio on the same track before ever skipping
     if (buffering) {
       this._bufferingWatchdog = setTimeout(() => {
-        // Only trigger watchdog skip if not actively changing/resolving track, audio has a source assigned, and playback is genuinely stalled
-        if (this.isBuffering && !this._isChangingTrack && this.audio?.src && (!this.audio || this.audio.paused || this.audio.readyState < 2)) {
-          console.warn("[Audio Engine] Buffering watchdog triggered: clearing stuck buffering state after 35s.");
+        if (this.isBuffering && !this._isChangingTrack && !this.isUsingYt && this.audio?.getAttribute("src") && !this.audio.paused && this.audio.readyState < 2) {
+          console.warn("[Audio Engine] Buffering watchdog triggered after 28s, attempting same-track recovery.");
           this.setBuffering(false);
-          if (this.queue && this.queue.length > 0 && (this._consecutiveSkipCount || 0) < 4) {
-            this._consecutiveSkipCount = (this._consecutiveSkipCount || 0) + 1;
-            showToast(`Buffering timed out for "${this.currentTrack?.title || 'track'}". Skipping to next...`);
-            this.next();
+          if (this.currentTrack && !this.currentTrack._stallRecovered) {
+            this.currentTrack._stallRecovered = true;
+            this.recoverPlayback(this.currentTrack, { reason: "stall", reqId: this._playRequestId });
+          } else {
+            this.handlePlaybackFailure(this.currentTrack, this._playRequestId);
           }
         }
-      }, 35000);
+      }, 28000);
     }
 
     updatePlayPauseIcons(!this.audio?.paused);
@@ -1963,9 +2020,12 @@ const BrowserPlayer = {
     YouTubeAudioEngine.stop();
     track._errorRetryCount = 0;
     track._fallbackAttempted = false;
+    track._proxyFlipTried = false;
     track._saavnRecoveryTried = false;
     track._ytIframeTried = false;
-    track._proxyRetryAfterIframe = false;
+    track._altYtTries = 0;
+    track._stallRecovered = false;
+    track._triedYtIds = new Set();
 
     const isExplicitYt = Boolean(
       (track.url && isYouTubeUrl(track.url)) ||
@@ -2003,14 +2063,16 @@ const BrowserPlayer = {
     // 1) Try fast studio CDN match (<2s) for non-Islamic tracks (exact artist+title verification)
     // 2) If hosted on cloud Render (no local yt-dlp), prefer YouTubeAudioEngine IFrame directly instead of waiting 15s for bot-checked yt-dlp
     const ytIdPre = extractYouTubeVideoId(track);
-    if ((isExplicitYt || ytIdPre) && !isDirectPlayableAudioUrl(track.streamUrl) && !isDirectPlayableAudioUrl(track.rawStreamUrl)) {
+    if (ytIdPre) track._triedYtIds.add(ytIdPre);
+    if ((isExplicitYt || ytIdPre) && !isRealCdnAudioUrl(track.streamUrl) && !isRealCdnAudioUrl(track.rawStreamUrl)) {
       if (!isIslamicTrack(track) && track.title) {
         try {
-          const cleanT = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").trim();
-          const cleanA = (track.author || track.artist || "").replace(/\u00A0/g, " ").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+          const cleanT = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").replace(/\|.*$/, "").trim();
+          const rawAuth = (track.author || track.artist || "").replace(/\u00A0/g, " ").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+          const cleanA = isGenericMusicUploaderClient(rawAuth) ? "" : rawAuth;
           const saavnQ = (cleanA && !cleanT.toLowerCase().includes(cleanA.toLowerCase())) ? `${cleanT} ${cleanA}` : cleanT;
           const r = await fetch(resolveApiUrl(`/api/resolve-track?q=${encodeURIComponent(saavnQ)}&title=${encodeURIComponent(cleanT)}&artist=${encodeURIComponent(cleanA)}&filterMode=filterless&channel=${encodeURIComponent(activeSystemChannel)}&forceSaavn=true&set=false`), {
-            signal: AbortSignal.timeout(2500)
+            signal: AbortSignal.timeout(4500)
           });
           if (this._playRequestId !== currentReqId) return;
           const d = await r.json().catch(() => null);
@@ -2018,7 +2080,7 @@ const BrowserPlayer = {
           const dAuth = (d?.track?.author || "").toLowerCase();
           const wantAuth = cleanA.toLowerCase();
           const artistOk = !wantAuth || wantAuth.length < 3 || dAuth.includes(wantAuth) || wantAuth.split(" ").some(w => w.length >= 3 && dAuth.includes(w));
-          if (d?.success && d.track?.streamUrl && isDirectPlayableAudioUrl(d.track.streamUrl) && !d.track.streamUrl.includes("youtube.com") && !badRe.test(`${d.track.title} ${dAuth}`) && artistOk) {
+          if (d?.success && d.track?.streamUrl && isRealCdnAudioUrl(d.track.streamUrl) && !badRe.test(`${d.track.title} ${dAuth}`) && artistOk) {
             track.streamUrl = d.track.streamUrl;
             track.rawStreamUrl = d.track.streamUrl;
             track.proxyStreamUrl = `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(d.track.streamUrl)}`;
@@ -2029,10 +2091,10 @@ const BrowserPlayer = {
       if (this._playRequestId !== currentReqId) return;
       const base = getApiBaseUrl();
       const usingCloudRender = !base || base.includes("onrender.com");
-      if (ytIdPre && !isDirectPlayableAudioUrl(track.streamUrl) && usingCloudRender && window.location?.protocol !== "file:") {
+      if (ytIdPre && !isRealCdnAudioUrl(track.streamUrl) && usingCloudRender && window.location?.protocol !== "file:") {
         track._ytIframeTried = true;
         this.isUsingYt = true;
-        if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
+        this.clearHtmlAudio();
         this._isChangingTrack = false;
         this._consecutiveSkipCount = 0;
         this.currentTrack = track;
@@ -2188,20 +2250,16 @@ const BrowserPlayer = {
           this.updateMediaSession(track, false, true);
 
           const resolvedYtId = extractYouTubeVideoId(track);
-          const hasDirectAudio = Boolean(
-            (track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl) && !track.streamUrl.includes("/api/stream-audio")) ||
-            (track.rawStreamUrl && isDirectPlayableAudioUrl(track.rawStreamUrl) && !track.rawStreamUrl.includes("/api/stream-audio")) ||
-            track.proxyStreamUrl
+          if (resolvedYtId) track._triedYtIds.add(resolvedYtId);
+          const hasRealAudio = Boolean(
+            isRealCdnAudioUrl(track.streamUrl) ||
+            isRealCdnAudioUrl(track.rawStreamUrl)
           );
-          if (resolvedYtId && !hasDirectAudio && window.location?.protocol !== "file:") {
+          if (resolvedYtId && !hasRealAudio && window.location?.protocol !== "file:") {
             console.log(`[Audio Engine] Direct Client YouTube Player activated after resolve for: ${resolvedYtId}`);
+            track._ytIframeTried = true;
             this.isUsingYt = true;
-            if (this.audio) {
-              try {
-                this.audio.pause();
-                this.audio.src = "";
-              } catch (_) {}
-            }
+            this.clearHtmlAudio();
             this._isChangingTrack = false;
             this._consecutiveSkipCount = 0;
             YouTubeAudioEngine.loadAndPlay(resolvedYtId);
@@ -2286,36 +2344,13 @@ const BrowserPlayer = {
     if (!src) {
       this._isChangingTrack = false;
       this.setBuffering(false);
-
-      // Resilient Queue Auto-Advance: If track has no available stream, don't freeze the entire playlist!
-      if (this.queue && this.queue.length > 0 && (this._consecutiveSkipCount || 0) < 4) {
-        this._consecutiveSkipCount = (this._consecutiveSkipCount || 0) + 1;
-        showToast(`Skipped unavailable: "${track.title}". Starting next...`);
-        setTimeout(() => {
-          if (!this.isPlaying()) {
-            this.next();
-          }
-        }, 300);
-        return;
-      }
-      this._consecutiveSkipCount = 0;
-      showToast(`Could not play "${track.title}" - audio stream unavailable. Tap Next to continue.`);
+      await this.recoverPlayback(track, { reason: "no-src", reqId: currentReqId });
       return;
     }
 
     // High-Fidelity Audio Stream Pipeline:
-    // Only apply crossOrigin="anonymous" when Equalizer is actively enabled AND source supports CORS (/api/stream-audio).
-    if (typeof EqualizerEngine !== "undefined" && EqualizerEngine.isEnabled) {
-      const isCorsSafe = !src || src.startsWith("/") || src.includes(window.location.host) || src.includes("/api/stream-audio");
-      if (!isCorsSafe && src.startsWith("http")) {
-        src = resolveApiUrl(`/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(src)}`);
-      }
-      try { this.audio.crossOrigin = "anonymous"; } catch (_) {}
-    } else {
-      try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-    }
-
-    this.audio.src = src;
+    // Apply CORS proxy only when Equalizer is actively enabled and CDN lacks CORS headers.
+    this.applyHtmlAudioSrc(src);
     this.audio.currentTime = 0;
     this.audio.muted = false;
     this.audio.removeAttribute("muted");
@@ -3333,23 +3368,85 @@ const BrowserPlayer = {
     }
   },
 
-  onError(e) {
-    if (this.audio?.error?.code === 1) {
-      // MEDIA_ERR_ABORTED (code 1): Track was intentionally interrupted/aborted by a fast skip or new track load.
+  clearHtmlAudio() {
+    if (!this.audio) return;
+    try {
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+    } catch (_) {}
+  },
+
+  applyHtmlAudioSrc(src) {
+    if (!this.audio || !src) return;
+    let finalSrc = src;
+    if (typeof EqualizerEngine !== "undefined" && EqualizerEngine.isEnabled) {
+      const isCorsSafe = finalSrc.startsWith("/") ||
+        finalSrc.includes(window.location.host) ||
+        finalSrc.includes("/api/stream-audio") ||
+        finalSrc.includes("audius.co");
+      if (!isCorsSafe && finalSrc.startsWith("http")) {
+        finalSrc = resolveApiUrl(`/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(finalSrc)}`);
+      }
+      try { this.audio.crossOrigin = "anonymous"; } catch (_) {}
+    } else {
+      try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
+    }
+    this.audio.src = finalSrc;
+  },
+
+  async playDirectUrl(track, url, reqId) {
+    if (this._playRequestId !== reqId || this.currentTrack !== track) return false;
+    this.isUsingYt = false;
+    YouTubeAudioEngine.stop();
+    this.applyHtmlAudioSrc(url);
+    this.audio.currentTime = 0;
+    try {
+      await this.audio.play();
+      if (this._playRequestId === reqId && this.currentTrack === track) {
+        this._isChangingTrack = false;
+        this._consecutiveSkipCount = 0;
+        this.setBuffering(false);
+        this.updateMediaSession(track, true, false);
+        updateUIWithTrack(track, true);
+      }
+      return true;
+    } catch (err) {
+      if (err?.name === "AbortError") return true;
+      return false;
+    }
+  },
+
+  async recoverPlayback(track, { isFromYtIframe = false, reqId = this._playRequestId } = {}) {
+    if (!track || this._playRequestId !== reqId || this.currentTrack !== track || this._userExplicitlyPaused) {
       return;
     }
-    console.error("Browser audio error:", e);
-    if (!this.currentTrack) {
-      this._isChangingTrack = false;
-      this.setBuffering(false);
-      return;
+    if (!(track._triedYtIds instanceof Set)) {
+      track._triedYtIds = new Set();
+      const baseVid = extractYouTubeVideoId(track);
+      if (baseVid) track._triedYtIds.add(baseVid);
     }
 
-    const track = this.currentTrack;
-    const isFromYtIframe = Boolean(e?.target?.error?.isYtIframe);
-    track._errorRetryCount = (track._errorRetryCount || 0) + 1;
+    const isStillCurrent = () => this._playRequestId === reqId && this.currentTrack === track && !this._userExplicitlyPaused;
 
-    const isYt = Boolean(
+    // 1. Flip between /api/stream-audio proxy and direct CDN URL on HTML5 <audio> errors
+    if (!isFromYtIframe && !track._proxyFlipTried) {
+      const curSrc = this.audio?.getAttribute("src") || "";
+      if (curSrc.includes("/api/stream-audio") && track.streamUrl && isRealCdnAudioUrl(track.streamUrl) && !track.streamUrl.includes("/api/stream-audio")) {
+        track._proxyFlipTried = true;
+        console.log("[Recovery 1a] Proxy failed, retrying direct CDN stream...");
+        if (await this.playDirectUrl(track, track.streamUrl, reqId)) return;
+      } else if (curSrc && !curSrc.includes("/api/stream-audio") && track.streamUrl && isRealCdnAudioUrl(track.streamUrl)) {
+        track._proxyFlipTried = true;
+        console.log("[Recovery 1b] Direct CDN failed, retrying via /api/stream-audio proxy...");
+        const proxied = resolveApiUrl(`/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(track.streamUrl)}`);
+        if (await this.playDirectUrl(track, proxied, reqId)) return;
+      }
+    }
+    if (!isStillCurrent()) return;
+
+    // 2. Quran direct CDN recovery
+    const isYtTrack = Boolean(
       track.source === "youtube" ||
       track.source === "ytmusic" ||
       (track.url && isYouTubeUrl(track.url)) ||
@@ -3357,102 +3454,122 @@ const BrowserPlayer = {
       (track.proxyStreamUrl && isYouTubeUrl(track.proxyStreamUrl)) ||
       (typeof track.id === "string" && (track.id.startsWith("yt-") || track.id.startsWith("yt_")))
     );
-
-    // Retry Strategy 1: If proxy failed on HTML5 <audio>, try direct CDN stream if present
-    if (!isFromYtIframe && track._errorRetryCount === 1) {
-      if (this.audio?.src && this.audio.src.includes("/api/stream-audio") && track.streamUrl && isDirectPlayableAudioUrl(track.streamUrl) && !track.streamUrl.includes("/api/stream-audio")) {
-        console.log("Audio proxy failed, attempting direct CDN stream...");
-        try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-        this.isUsingYt = false;
-        this.audio.src = track.streamUrl;
-        this.audio.currentTime = 0;
-        this.audio.play().catch(() => {});
-        return;
-      }
-    }
-
-    // Retry Strategy 2: Quran recovery or JioSaavn clean studio text-match recovery (NEVER loop back on rawYtUrl!)
     const isTransTrack = isTranslationOrTafsir(track.title || "") || isTranslationOrTafsir(track.author || "") || isTranslationOrTafsir(track.artist || "") || isTranslationOrTafsir(track.query || "");
-    const surahInfo = (!isYt && !isTransTrack && track.source === "quran") ? (resolveSurahInfo(track.title) || resolveSurahInfo(track.query)) : null;
+    const surahInfo = (!isYtTrack && !isTransTrack && track.source === "quran") ? (resolveSurahInfo(track.title) || resolveSurahInfo(track.query)) : null;
     if (!track._fallbackAttempted && surahInfo) {
       track._fallbackAttempted = true;
       const padNum = String(surahInfo.number).padStart(3, "0");
       const cdn = `https://download.quranicaudio.com/quran/mishaari_raashid_al_3afaasee/${padNum}.mp3`;
       track.streamUrl = cdn;
-      this.isUsingYt = false;
-      try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-      this.audio.src = cdn;
-      this.audio.currentTime = 0;
-      this.audio.play().catch(() => this.handlePlaybackFailure(track));
-      return;
+      if (await this.playDirectUrl(track, cdn, reqId)) return;
     }
+    if (!isStillCurrent()) return;
 
-    if (!track._saavnRecoveryTried) {
+    // 3. Fast JioSaavn + Audius studio recovery (works for secular songs when YouTube/CDN failed)
+    const cleanTitle = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").replace(/\|.*$/, "").trim();
+    const rawArtist = (track.author || track.artist || "").replace(/\u00A0/g, " ").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+    const cleanArtist = isGenericMusicUploaderClient(rawArtist) ? "" : rawArtist;
+    const cleanQuery = (cleanArtist && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase())) ? `${cleanTitle} ${cleanArtist}` : cleanTitle;
+
+    if (!track._saavnRecoveryTried && cleanQuery && !isIslamicTrack(track)) {
       track._saavnRecoveryTried = true;
-      const isIslamic = isIslamicTrack(track);
-      const cleanTitle = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").trim();
-      const cleanArtist = (track.author || track.artist || "").replace(/\u00A0/g, " ").split(/[,&x/]|feat\.|ft\./i)[0].trim();
-      const cleanQuery = (cleanArtist && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase())) ? `${cleanTitle} ${cleanArtist}` : cleanTitle;
-
-      if (cleanQuery && !isIslamic) {
+      try {
         const fallbackUrl = `/api/resolve-track?q=${encodeURIComponent(cleanQuery)}&title=${encodeURIComponent(cleanTitle)}&artist=${encodeURIComponent(cleanArtist)}&filterMode=filterless&channel=${encodeURIComponent(activeSystemChannel)}&forceSaavn=true`;
-        fetch(resolveApiUrl(fallbackUrl))
-          .then(r => r.json())
-          .then(d => {
-            if (d.success && d.track && d.track.streamUrl && isDirectPlayableAudioUrl(d.track.streamUrl) && !d.track.streamUrl.includes("youtube.com")) {
-              track.streamUrl = d.track.streamUrl;
-              track.proxyStreamUrl = d.track.proxyStreamUrl;
-              this.isUsingYt = false;
-              YouTubeAudioEngine.stop();
-              try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
-              this.audio.src = d.track.streamUrl;
-              this.audio.currentTime = 0;
-              this.audio.play().catch(() => this.onError({ target: { error: { code: 4 } } }));
-            } else {
-              const ytId = extractYouTubeVideoId(track);
-              if (ytId && !track._ytIframeTried && window.location?.protocol !== "file:") {
-                track._ytIframeTried = true;
-                this.isUsingYt = true;
-                if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
-                YouTubeAudioEngine.loadAndPlay(ytId);
-              } else {
-                this.handlePlaybackFailure(track);
-              }
-            }
-          })
-          .catch(() => this.handlePlaybackFailure(track));
-        return;
-      }
+        const r = await fetch(resolveApiUrl(fallbackUrl), { signal: AbortSignal.timeout(5000) });
+        const d = await r.json().catch(() => null);
+        if (!isStillCurrent()) return;
+        if (d?.success && d.track?.streamUrl && isRealCdnAudioUrl(d.track.streamUrl)) {
+          track.streamUrl = d.track.streamUrl;
+          track.rawStreamUrl = d.track.streamUrl;
+          track.proxyStreamUrl = d.track.proxyStreamUrl;
+          if (await this.playDirectUrl(track, d.track.streamUrl, reqId)) return;
+        }
+      } catch (_) {}
     }
+    if (!isStillCurrent()) return;
 
-    // Retry Strategy 3: Embedded YouTube IFrame Player fallback on web HTTP/HTTPS if audio element failed
+    // 4. Primary YouTube IFrame player fallback if not yet tried on this track
     const ytId = extractYouTubeVideoId(track);
     if (!isFromYtIframe && ytId && !track._ytIframeTried && window.location?.protocol !== "file:") {
       track._ytIframeTried = true;
+      track._triedYtIds.add(ytId);
       this.isUsingYt = true;
-      if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
+      this.clearHtmlAudio();
       YouTubeAudioEngine.loadAndPlay(ytId);
+      updateUIWithTrack(track, true);
+      this.updateMediaSession(track, true);
       return;
     }
 
-    this.handlePlaybackFailure(track);
+    // 5. Verified-Embeddable Alternate YouTube IDs for the SAME song (beats Error 150/101 label blocks!)
+    if ((track._altYtTries || 0) < 2 && cleanTitle && window.location?.protocol !== "file:") {
+      track._altYtTries = (track._altYtTries || 0) + 1;
+      try {
+        const excludeList = [...track._triedYtIds].join(",");
+        const altUrl = resolveApiUrl(`/api/ytmusic/alternate-ids?q=${encodeURIComponent(cleanQuery)}&title=${encodeURIComponent(cleanTitle)}&artist=${encodeURIComponent(cleanArtist)}&exclude=${encodeURIComponent(excludeList)}`);
+        const res = await fetch(altUrl, { signal: AbortSignal.timeout(5500) });
+        const data = await res.json().catch(() => null);
+        if (!isStillCurrent()) return;
+        const altIds = Array.isArray(data?.videoIds) ? data.videoIds : [];
+        const nextVid = altIds.find(id => id && !track._triedYtIds.has(id));
+        if (nextVid) {
+          console.log(`[Recovery 5] Switching "${track.title}" to alternate embeddable YouTube ID: ${nextVid}`);
+          track._triedYtIds.add(nextVid);
+          track._ytIframeTried = true;
+          this.isUsingYt = true;
+          this.clearHtmlAudio();
+          YouTubeAudioEngine.loadAndPlay(nextVid);
+          updateUIWithTrack(track, true);
+          this.updateMediaSession(track, true);
+          return;
+        }
+      } catch (_) {}
+    }
+    if (!isStillCurrent()) return;
+
+    this.handlePlaybackFailure(track, reqId);
   },
 
-  handlePlaybackFailure(track) {
+  onError(e) {
+    if (this.audio?.error?.code === 1) {
+      // MEDIA_ERR_ABORTED (code 1): Track was intentionally interrupted/aborted by a fast skip or new track load.
+      return;
+    }
+    const isFromYtIframe = Boolean(e?.target?.error?.isYtIframe);
+    // Guard: Ignore spurious HTML5 <audio> errors (e.g. empty src) while YouTubeAudioEngine is active
+    if (!isFromYtIframe && (this.isUsingYt || !this.audio?.getAttribute("src"))) {
+      return;
+    }
+    console.error("Browser audio error:", e);
+    if (!this.currentTrack || this._userExplicitlyPaused) {
+      this._isChangingTrack = false;
+      this.setBuffering(false);
+      return;
+    }
+
+    const track = this.currentTrack;
+    track._errorRetryCount = (track._errorRetryCount || 0) + 1;
+    this.recoverPlayback(track, { isFromYtIframe, reqId: this._playRequestId });
+  },
+
+  handlePlaybackFailure(track, reqId = this._playRequestId) {
+    if (!track || this._playRequestId !== reqId || this.currentTrack !== track || this._userExplicitlyPaused) {
+      return;
+    }
     this._isChangingTrack = false;
     this.setBuffering(false);
-    if (this.queue && this.queue.length > 0 && (this._consecutiveSkipCount || 0) < 4) {
+    if (this.queue && this.queue.length > 0 && (this._consecutiveSkipCount || 0) < 3) {
       this._consecutiveSkipCount = (this._consecutiveSkipCount || 0) + 1;
-      showToast(`Track "${track.title}" unavailable. Playing next...`);
+      showToast(`"${track.title}" unavailable right now. Playing next...`);
       setTimeout(() => {
-        if (!this.isPlaying()) {
+        if (this._playRequestId === reqId && this.currentTrack === track && !this.isPlaying() && !this._isChangingTrack && !this._userExplicitlyPaused) {
           this.next();
         }
-      }, 300);
+      }, 1200);
       return;
     }
     this._consecutiveSkipCount = 0;
-    showToast(`Playback error for "${track.title}". Tap another track to continue.`);
+    showToast(`Playback unavailable for "${track.title}". Tap Play to retry or pick another song.`);
   },
 
   reportState() {

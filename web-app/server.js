@@ -598,6 +598,59 @@ async function searchJioSaavn(query, limit = 10, signal = null) {
   }
 }
 
+// Fast Secular Studio Audio Matcher (JioSaavn 320kbps CDN -> Audius Full Stream)
+async function findStudioFallbackTrack(rawQuery, expectedTitle = "", expectedArtist = "", signal = null) {
+  if (signal?.aborted) return null;
+  const cleanTitle = (expectedTitle || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, " ").replace(/\|.*$/, "").replace(/\s+/g, " ").trim();
+  const rawArtist = (expectedArtist || "").replace(/\u00A0/g, " ").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+  const cleanArtist = ytmBackend.isGenericMusicUploader(rawArtist) ? "" : rawArtist;
+  const checkStr = `${rawQuery || ""} ${cleanTitle} ${cleanArtist}`.trim();
+  const explicitDevotionalRe = /\b(nasheed|naat|azan|adhan|quran|surah|surat|dua|dhikr|tilawat|tilawah|hamd|qiraat|qirat|munajat|qawwali|ramadan|ramzan)\b/i;
+  if (!checkStr || explicitDevotionalRe.test(checkStr) || Boolean(resolveSurahInfo(cleanTitle || rawQuery))) {
+    return null;
+  }
+
+  const badSuffixRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano cover)\b/i;
+  const allowBadSuffix = badSuffixRe.test(checkStr);
+  const queriesToTry = [];
+  if (rawQuery && !rawQuery.startsWith("http")) queriesToTry.push(rawQuery.trim());
+  const combined = (cleanArtist && cleanTitle && !cleanTitle.toLowerCase().includes(cleanArtist.toLowerCase()))
+    ? `${cleanTitle} ${cleanArtist}`
+    : cleanTitle;
+  if (combined && !queriesToTry.includes(combined)) queriesToTry.push(combined);
+  if (cleanTitle && !queriesToTry.includes(cleanTitle)) queriesToTry.push(cleanTitle);
+
+  for (const sq of queriesToTry.slice(0, 2)) {
+    try {
+      const saavnResults = await searchJioSaavn(sq, 6, signal);
+      if (signal?.aborted) return null;
+      const match = (saavnResults || []).find(r =>
+        r && r.streamUrl &&
+        (allowBadSuffix || !badSuffixRe.test(`${r.title} ${r.author || ""}`)) &&
+        isJioSaavnResultRelevant(sq, r.title, cleanTitle || expectedTitle, cleanArtist)
+      );
+      if (match) return match;
+    } catch (_) {}
+  }
+
+  // Secondary direct full-track source: Audius (CORS-enabled full audio streams)
+  try {
+    const audiusQ = combined || queriesToTry[0];
+    if (audiusQ) {
+      const audiusResults = await ytmBackend.searchAudiusTracks(audiusQ, 5, signal);
+      if (signal?.aborted) return null;
+      const aMatch = (audiusResults || []).find(r =>
+        r && r.streamUrl &&
+        (allowBadSuffix || !badSuffixRe.test(`${r.title} ${r.author || ""}`)) &&
+        isJioSaavnResultRelevant(audiusQ, r.title, cleanTitle || expectedTitle, cleanArtist)
+      );
+      if (aMatch) return aMatch;
+    }
+  } catch (_) {}
+
+  return null;
+}
+
 // Fast Lavalink Search (Supports ytmsearch, ytsearch, or direct URL)
 async function searchLavalinkTracks(query, limit = 15, signal = null, prefix = "ytsearch:") {
   if (signal?.aborted) return [];
@@ -1398,30 +1451,18 @@ async function extractYouTubeStream(queryOrUrl, signal = null, metaHint = null) 
     const tryJioSaavnStudioFallback = async () => {
       const fallbackTitle = (streamMeta?.title || (!isUrl ? queryOrUrl : "")).replace(/^https?:\/\/[^\s]+/i, "").trim();
       const fallbackArtist = (streamMeta?.author || "").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
-      const isSearchIslamic = isIslamicQuery(fallbackTitle || queryOrUrl) || isIslamicText(fallbackTitle) || Boolean(resolveSurahInfo(fallbackTitle || (!isUrl ? queryOrUrl : "")));
-      if (!fallbackTitle || fallbackTitle.length <= 1 || isSearchIslamic) return null;
       const searchQuery = fallbackArtist ? `${fallbackTitle} ${fallbackArtist}` : fallbackTitle;
-      try {
-        const saavnFallback = await searchJioSaavn(searchQuery, 5, signal);
-        if (signal?.aborted) return null;
-        const badRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano cover)\b/i;
-        const relevantSaavn = (saavnFallback || []).find(r =>
-          r && r.streamUrl && !badRe.test(`${r.title} ${r.author}`) &&
-          isJioSaavnResultRelevant(searchQuery, r.title, fallbackTitle, fallbackArtist)
-        );
-        if (relevantSaavn) {
-          const data = {
-            title: streamMeta?.title || relevantSaavn.title,
-            author: streamMeta?.author || relevantSaavn.author,
-            duration: streamMeta?.duration || relevantSaavn.duration,
-            streamUrl: relevantSaavn.streamUrl,
-            artworkUrl: streamMeta?.artworkUrl || relevantSaavn.artworkUrl
-          };
-          directStreamCache.set(cleanKey, { time: Date.now(), data });
-          return data;
-        }
-      } catch (e) {}
-      return null;
+      const studioMatch = await findStudioFallbackTrack(searchQuery, fallbackTitle, fallbackArtist, signal);
+      if (!studioMatch) return null;
+      const data = {
+        title: streamMeta?.title || studioMatch.title,
+        author: streamMeta?.author || studioMatch.author,
+        duration: streamMeta?.duration || studioMatch.duration,
+        streamUrl: studioMatch.streamUrl,
+        artworkUrl: streamMeta?.artworkUrl || studioMatch.artworkUrl
+      };
+      directStreamCache.set(cleanKey, { time: Date.now(), data });
+      return data;
     };
 
     executeYtDlp(
@@ -1665,26 +1706,22 @@ async function resolveMediaTrack(queryOrUrl, forcedFilterMode = null, signal = n
     }
   }
 
-  // Fast Path 1: Check JioSaavn first for secular tracks (<100ms instant 320kbps CD-quality audio)
+  // Fast Path 1: Check JioSaavn / Audius studio audio first for secular tracks (zero datacenter bot-checks)
   const isTargetIslamic = isIslamicQuery(query) || isIslamicText(expectedTitle) || Boolean(surahInfo) || filterMode === "strict";
   if (!isTargetIslamic && !query.startsWith("http://") && !query.startsWith("https://")) {
-    try {
-      if (signal?.aborted) return null;
-      const saavnResults = await searchJioSaavn(query, 5, signal);
-      if (signal?.aborted) return null;
-      const relevantMatch = (saavnResults || []).find(r => r && r.streamUrl && isJioSaavnResultRelevant(query, r.title, expectedTitle, expectedArtist));
-      if (relevantMatch && relevantMatch.streamUrl) {
-        return {
-          title: relevantMatch.title,
-          author: relevantMatch.author,
-          duration: relevantMatch.duration,
-          streamUrl: relevantMatch.streamUrl,
-          rawStreamUrl: relevantMatch.streamUrl,
-          artworkUrl: relevantMatch.artworkUrl,
-          filterMode
-        };
-      }
-    } catch (e) {}
+    const studioMatch = await findStudioFallbackTrack(query, expectedTitle, expectedArtist, signal);
+    if (studioMatch && studioMatch.streamUrl) {
+      return {
+        title: studioMatch.title,
+        author: studioMatch.author,
+        duration: studioMatch.duration,
+        streamUrl: studioMatch.streamUrl,
+        rawStreamUrl: studioMatch.streamUrl,
+        artworkUrl: studioMatch.artworkUrl,
+        source: studioMatch.source,
+        filterMode
+      };
+    }
   }
 
   // Fast Path 2: Resilient yt-dlp direct stream extractor
@@ -2190,7 +2227,9 @@ function isAllowedAudioUrl(rawUrl) {
       "sndcdn.com",
       "soundcloud.com",
       "scdn.co",
-      "spotifycdn.com"
+      "spotifycdn.com",
+      "audius.co",
+      "theblueprint.xyz"
     ];
 
     const isTrusted = trustedDomains.some(d => hostname === d || hostname.endsWith(`.${d}`));
@@ -2364,8 +2403,8 @@ const server = http.createServer(async (req, res) => {
       const proxyReq = clientLib.request(targetUrl, { method: "GET", headers: proxyReqHeaders, agent }, (proxyRes) => {
         proxyReq.setNoDelay(true);
 
-        // Handle HTTP redirects (301, 302, 307)
-        if ((proxyRes.statusCode === 301 || proxyRes.statusCode === 302 || proxyRes.statusCode === 307) && proxyRes.headers.location) {
+        // Handle HTTP redirects (301, 302, 303, 307, 308)
+        if ((proxyRes.statusCode === 301 || proxyRes.statusCode === 302 || proxyRes.statusCode === 303 || proxyRes.statusCode === 307 || proxyRes.statusCode === 308) && proxyRes.headers.location) {
           try {
             const redirectUrl = new URL(proxyRes.headers.location, targetUrl);
             const redLib = redirectUrl.protocol === "https:" ? https : http;
@@ -2761,43 +2800,49 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      // 3. Fast JioSaavn Check (<100ms instant 320kbps CD-quality audio) with relevance verification (Secular music only)
-      const isQIslamic = isIslamicQuery(q) || isIslamicText(titleParam) || Boolean(resolveSurahInfo(q) || resolveSurahInfo(titleParam)) || filterMode === "strict";
+      // 3. Fast JioSaavn + Audius studio check (when forceSaavn=true, return immediately without stalling on yt-dlp)
+      const forceSaavn = parsedUrl.searchParams.get("forceSaavn") === "true";
+      const explicitIslamicRe = /\b(nasheed|naat|azan|adhan|quran|surah|surat|dua|dhikr|tilawat|tilawah|hamd|qiraat|qirat|munajat|qawwali)\b/i;
+      const isQIslamic = filterMode === "strict" || explicitIslamicRe.test(`${q} ${titleParam}`) || Boolean(resolveSurahInfo(q) || resolveSurahInfo(titleParam));
       if (!isQIslamic) {
-        try {
-          if (abortController?.signal?.aborted || res.headersSent) return;
-          const saavnResults = await searchJioSaavn(q, 5, abortController?.signal);
-          if (abortController?.signal?.aborted || res.headersSent) return;
-          const relevantMatch = (saavnResults || []).find(r => r && r.streamUrl && isJioSaavnResultRelevant(q, r.title, titleParam, artistParam));
-          if (relevantMatch && relevantMatch.streamUrl) {
-            const track = {
-              title: relevantMatch.title,
-              author: relevantMatch.author,
-              duration: relevantMatch.duration,
-              streamUrl: relevantMatch.streamUrl,
-              rawStreamUrl: relevantMatch.streamUrl,
-              artworkUrl: relevantMatch.artworkUrl,
-              filterMode
-            };
-            const shouldSet = parsedUrl.searchParams.get("set") === "true";
-            if (shouldSet && systemChannels[targetChannel]) {
-              systemChannels[targetChannel].current = track;
-              systemChannels[targetChannel].isPlaying = true;
-              systemChannels[targetChannel].isPaused = false;
-              systemChannels[targetChannel].position = 0;
-              if (track.duration) systemChannels[targetChannel].duration = track.duration;
-            }
-            res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
-            return res.end(JSON.stringify({
-              success: true,
-              channel: targetChannel,
-              track: {
-                ...track,
-                proxyStreamUrl: `/api/stream-audio?channel=${targetChannel}&url=${encodeURIComponent(track.streamUrl)}`
-              }
-            }));
+        const relevantMatch = await findStudioFallbackTrack(q, titleParam, artistParam, abortController?.signal);
+        if (abortController?.signal?.aborted || res.headersSent) return;
+        if (relevantMatch && relevantMatch.streamUrl) {
+          const track = {
+            title: relevantMatch.title,
+            author: relevantMatch.author,
+            duration: relevantMatch.duration,
+            streamUrl: relevantMatch.streamUrl,
+            rawStreamUrl: relevantMatch.streamUrl,
+            artworkUrl: relevantMatch.artworkUrl,
+            source: relevantMatch.source,
+            filterMode
+          };
+          const shouldSet = parsedUrl.searchParams.get("set") === "true";
+          if (shouldSet && systemChannels[targetChannel]) {
+            systemChannels[targetChannel].current = track;
+            systemChannels[targetChannel].isPlaying = true;
+            systemChannels[targetChannel].isPaused = false;
+            systemChannels[targetChannel].position = 0;
+            if (track.duration) systemChannels[targetChannel].duration = track.duration;
           }
-        } catch (e) {}
+          res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          return res.end(JSON.stringify({
+            success: true,
+            channel: targetChannel,
+            track: {
+              ...track,
+              proxyStreamUrl: `/api/stream-audio?channel=${targetChannel}&url=${encodeURIComponent(track.streamUrl)}`
+            }
+          }));
+        }
+        if (forceSaavn) {
+          res.writeHead(404, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+          return res.end(JSON.stringify({ success: false, error: `No fast studio fallback match for: ${q}` }));
+        }
+      } else if (forceSaavn) {
+        res.writeHead(404, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+        return res.end(JSON.stringify({ success: false, error: "Skipped fast secular fallback for Islamic query" }));
       }
 
       if (abortController?.signal?.aborted || res.headersSent) return;
