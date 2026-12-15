@@ -49,6 +49,7 @@ function getApiBaseUrl() {
   if (typeof window !== "undefined" && window.location?.origin) {
     const proto = window.location.protocol;
     const isCapacitorHost = window.location.origin.includes("capacitor://") ||
+      window.location.hostname === "appassets.androidplatform.net" ||
       (window.location.hostname === "localhost" && !window.location.port);
     if ((proto === "http:" || proto === "https:") && !isCapacitorHost) {
       return "";
@@ -58,7 +59,7 @@ function getApiBaseUrl() {
     }
   }
 
-  // In native Android file:// shell, prefer probed local backend if reachable, otherwise Render fallback
+  // In native Android file:// or appassets shell, prefer probed local backend if reachable, otherwise Render fallback
   return detectedMobileBackendUrl || BUILT_IN_SERVER_URL;
 }
 
@@ -66,7 +67,7 @@ async function probeLocalBackendForNativeApp() {
   const custom = (localStorage.getItem("ahm_server_url") || "").trim();
   if (custom) return;
   try {
-    const isFileOrCap = window.location?.protocol === "file:" || window.location?.origin?.includes("capacitor://");
+    const isFileOrCap = window.location?.protocol === "file:" || window.location?.hostname === "appassets.androidplatform.net" || window.location?.origin?.includes("capacitor://");
     if (!isFileOrCap) return;
     const res = await _nativeFetch(`${LOCAL_BACKEND_URL}/api/health`, { signal: AbortSignal.timeout(900) });
     if (res && res.ok) {
@@ -92,6 +93,7 @@ const isMobileAppEnvironment = Boolean(
   (typeof window !== "undefined" && window.AndroidAudioBridge) ||
   (typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.()) ||
   (typeof window !== "undefined" && window.location?.protocol === "file:") ||
+  (typeof window !== "undefined" && window.location?.hostname === "appassets.androidplatform.net") ||
   ((typeof window !== "undefined" && window.location?.origin && (window.location.origin.includes("capacitor") || window.location.origin.includes("localhost:"))) &&
   (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)))
 );
@@ -380,8 +382,9 @@ function resolveSurahInfo(text, allowTranslation = false) {
       const aliasClean = alias.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
       const regex = new RegExp(`(^|\\s)${aliasClean}(\\s|$)`, "i");
       if (regex.test(clean)) {
-        if (["hud", "sad", "qaf", "nur", "rum", "mary", "man", "time"].includes(aliasClean)) {
-          if (!hasSurahKeyword && clean !== aliasClean) continue;
+        const isPrefixedArabic = /^(al|an|at|as|ar|ash|az|surah|surat)\s/.test(aliasClean);
+        if (!hasSurahKeyword && !isPrefixedArabic && clean !== aliasClean) {
+          continue;
         }
         return { number: num, name: SURAH_NAMES[num] };
       }
@@ -1833,7 +1836,10 @@ const BrowserPlayer = {
     const album = track.album || "Lossless Sovereign Audio";
     let art = getTrackArtwork(track);
     if (art.startsWith("/")) art = art.substring(1);
-    const fullArtUrl = (art.startsWith("http://") || art.startsWith("https://")) ? art : new URL(art, window.location.href).href;
+    let fullArtUrl = (art.startsWith("http://") || art.startsWith("https://")) ? art : new URL(art, window.location.href).href;
+    if (fullArtUrl.includes("appassets.androidplatform.net") && art === "logo.png") {
+      fullArtUrl = "file:///android_asset/public/logo.png";
+    }
 
     const cur = (this.audio && Number.isFinite(this.audio.currentTime)) ? this.audio.currentTime : (this.savedPosition || 0);
     let dur = typeof this.getTrackDurationSec === "function" ? this.getTrackDurationSec() : (this.audio?.duration || 0);
@@ -1990,6 +1996,52 @@ const BrowserPlayer = {
       if (!track.author || !track.artist) {
         track.author = "Mishary Rashid Alafasy";
         track.artist = "Mishary Rashid Alafasy";
+      }
+    }
+
+    // If YouTube / YTMusic track has NO direct CDN audio stream yet:
+    // 1) Try fast studio CDN match (<2s) for non-Islamic tracks (exact artist+title verification)
+    // 2) If hosted on cloud Render (no local yt-dlp), prefer YouTubeAudioEngine IFrame directly instead of waiting 15s for bot-checked yt-dlp
+    const ytIdPre = extractYouTubeVideoId(track);
+    if ((isExplicitYt || ytIdPre) && !isDirectPlayableAudioUrl(track.streamUrl) && !isDirectPlayableAudioUrl(track.rawStreamUrl)) {
+      if (!isIslamicTrack(track) && track.title) {
+        try {
+          const cleanT = (track.title || "").replace(/\u00A0/g, " ").replace(/\(.*?\)|\[.*?\]/g, "").trim();
+          const cleanA = (track.author || track.artist || "").replace(/\u00A0/g, " ").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+          const saavnQ = (cleanA && !cleanT.toLowerCase().includes(cleanA.toLowerCase())) ? `${cleanT} ${cleanA}` : cleanT;
+          const r = await fetch(resolveApiUrl(`/api/resolve-track?q=${encodeURIComponent(saavnQ)}&title=${encodeURIComponent(cleanT)}&artist=${encodeURIComponent(cleanA)}&filterMode=filterless&channel=${encodeURIComponent(activeSystemChannel)}&forceSaavn=true&set=false`), {
+            signal: AbortSignal.timeout(2500)
+          });
+          if (this._playRequestId !== currentReqId) return;
+          const d = await r.json().catch(() => null);
+          const badRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano cover)\b/i;
+          const dAuth = (d?.track?.author || "").toLowerCase();
+          const wantAuth = cleanA.toLowerCase();
+          const artistOk = !wantAuth || wantAuth.length < 3 || dAuth.includes(wantAuth) || wantAuth.split(" ").some(w => w.length >= 3 && dAuth.includes(w));
+          if (d?.success && d.track?.streamUrl && isDirectPlayableAudioUrl(d.track.streamUrl) && !d.track.streamUrl.includes("youtube.com") && !badRe.test(`${d.track.title} ${dAuth}`) && artistOk) {
+            track.streamUrl = d.track.streamUrl;
+            track.rawStreamUrl = d.track.streamUrl;
+            track.proxyStreamUrl = `/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(d.track.streamUrl)}`;
+          }
+        } catch (_) {}
+      }
+
+      if (this._playRequestId !== currentReqId) return;
+      const base = getApiBaseUrl();
+      const usingCloudRender = !base || base.includes("onrender.com");
+      if (ytIdPre && !isDirectPlayableAudioUrl(track.streamUrl) && usingCloudRender && window.location?.protocol !== "file:") {
+        track._ytIframeTried = true;
+        this.isUsingYt = true;
+        if (this.audio) { try { this.audio.pause(); this.audio.src = ""; } catch (_) {} }
+        this._isChangingTrack = false;
+        this._consecutiveSkipCount = 0;
+        this.currentTrack = track;
+        YouTubeAudioEngine.loadAndPlay(ytIdPre);
+        updateUIWithTrack(track, true);
+        this.updateMediaSession(track, true);
+        this.reportState();
+        showToast(`▶ Playing: ${track.title}`);
+        return;
       }
     }
 
@@ -2252,10 +2304,12 @@ const BrowserPlayer = {
     }
 
     // High-Fidelity Audio Stream Pipeline:
-    // Only apply crossOrigin="anonymous" when Equalizer is actively enabled.
-    // In Android WebView and mobile browsers, setting crossOrigin on direct CDN audio (e.g. JioSaavn / Quranic)
-    // causes CORS origin check failures on file:// or cross-origin requests, resulting in complete silence!
+    // Only apply crossOrigin="anonymous" when Equalizer is actively enabled AND source supports CORS (/api/stream-audio).
     if (typeof EqualizerEngine !== "undefined" && EqualizerEngine.isEnabled) {
+      const isCorsSafe = !src || src.startsWith("/") || src.includes(window.location.host) || src.includes("/api/stream-audio");
+      if (!isCorsSafe && src.startsWith("http")) {
+        src = resolveApiUrl(`/api/stream-audio?channel=${encodeURIComponent(activeSystemChannel)}&url=${encodeURIComponent(src)}`);
+      }
       try { this.audio.crossOrigin = "anonymous"; } catch (_) {}
     } else {
       try { this.audio.removeAttribute("crossorigin"); } catch (_) {}
@@ -3130,7 +3184,10 @@ const BrowserPlayer = {
             const album = track.album || "Lossless Sovereign Audio";
             let art = getTrackArtwork(track);
             if (art.startsWith("/")) art = art.substring(1);
-            const fullArtUrl = (art.startsWith("http://") || art.startsWith("https://")) ? art : new URL(art, window.location.href).href;
+            let fullArtUrl = (art.startsWith("http://") || art.startsWith("https://")) ? art : new URL(art, window.location.href).href;
+    if (fullArtUrl.includes("appassets.androidplatform.net") && art === "logo.png") {
+      fullArtUrl = "file:///android_asset/public/logo.png";
+    }
             const isPlaying = Boolean(this.audio && !this.audio.paused);
             window.AndroidAudioBridge.updateMediaState(title, artist, album, fullArtUrl, dur, cur, isPlaying, Boolean(this.isBuffering));
           }

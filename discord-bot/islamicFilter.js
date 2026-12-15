@@ -552,8 +552,9 @@ function resolveSurahInfo(text, allowTranslation = false) {
       const aliasClean = alias.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
       const regex = new RegExp(`(^|\\s)${aliasClean}(\\s|$)`, "i");
       if (regex.test(clean)) {
-        if (["hud", "sad", "qaf", "nur", "rum", "mary", "man", "time"].includes(aliasClean)) {
-          if (!hasSurahKeyword && clean !== aliasClean) continue;
+        const isPrefixedArabic = /^(al|an|at|as|ar|ash|az|surah|surat)\s/.test(aliasClean);
+        if (!hasSurahKeyword && !isPrefixedArabic && clean !== aliasClean) {
+          continue;
         }
         return { number: num, name: SURAH_NAMES[num] };
       }

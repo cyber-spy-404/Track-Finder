@@ -1394,9 +1394,39 @@ async function extractYouTubeStream(queryOrUrl, signal = null, metaHint = null) 
 
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve(null);
+
+    const tryJioSaavnStudioFallback = async () => {
+      const fallbackTitle = (streamMeta?.title || (!isUrl ? queryOrUrl : "")).replace(/^https?:\/\/[^\s]+/i, "").trim();
+      const fallbackArtist = (streamMeta?.author || "").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
+      const isSearchIslamic = isIslamicQuery(fallbackTitle || queryOrUrl) || isIslamicText(fallbackTitle) || Boolean(resolveSurahInfo(fallbackTitle || (!isUrl ? queryOrUrl : "")));
+      if (!fallbackTitle || fallbackTitle.length <= 1 || isSearchIslamic) return null;
+      const searchQuery = fallbackArtist ? `${fallbackTitle} ${fallbackArtist}` : fallbackTitle;
+      try {
+        const saavnFallback = await searchJioSaavn(searchQuery, 5, signal);
+        if (signal?.aborted) return null;
+        const badRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano cover)\b/i;
+        const relevantSaavn = (saavnFallback || []).find(r =>
+          r && r.streamUrl && !badRe.test(`${r.title} ${r.author}`) &&
+          isJioSaavnResultRelevant(searchQuery, r.title, fallbackTitle, fallbackArtist)
+        );
+        if (relevantSaavn) {
+          const data = {
+            title: streamMeta?.title || relevantSaavn.title,
+            author: streamMeta?.author || relevantSaavn.author,
+            duration: streamMeta?.duration || relevantSaavn.duration,
+            streamUrl: relevantSaavn.streamUrl,
+            artworkUrl: streamMeta?.artworkUrl || relevantSaavn.artworkUrl
+          };
+          directStreamCache.set(cleanKey, { time: Date.now(), data });
+          return data;
+        }
+      } catch (e) {}
+      return null;
+    };
+
     executeYtDlp(
-      ["-g", "--get-title", "--get-duration", "--socket-timeout", "6", "--no-check-certificates", "-f", "ba/ba*/bestaudio/b/best", "--no-playlist", "--no-warnings", target],
-      { timeout: 11000, signal },
+      ["-g", "--get-title", "--get-duration", "--socket-timeout", "5", "--no-check-certificates", "-f", "ba/ba*/bestaudio/b/best", "--no-playlist", "--no-warnings", target],
+      { timeout: 8000, signal },
       async (err, stdout) => {
         if (signal?.aborted) return resolve(null);
         if (!err && stdout && stdout.trim()) {
@@ -1441,61 +1471,9 @@ async function extractYouTubeStream(queryOrUrl, signal = null, metaHint = null) 
         }
 
         if (signal?.aborted) return resolve(null);
-        // Studio Fallback to JioSaavn 320kbps AAC CDN if YouTube bot-check blocks yt-dlp and we know the song title (from oEmbed or hint)
-        const fallbackTitle = (streamMeta?.title || (!isUrl ? queryOrUrl : "")).replace(/^https?:\/\/[^\s]+/i, "").trim();
-        const fallbackArtist = (streamMeta?.author || "").replace(/ - Topic$/i, "").split(/[,&x/]|feat\.|ft\./i)[0].trim();
-        const isSearchIslamic = isIslamicQuery(fallbackTitle || queryOrUrl) || isIslamicText(fallbackTitle) || Boolean(resolveSurahInfo(fallbackTitle || (!isUrl ? queryOrUrl : "")));
-        if (fallbackTitle && fallbackTitle.length > 1 && !isSearchIslamic) {
-          const searchQuery = fallbackArtist ? `${fallbackTitle} ${fallbackArtist}` : fallbackTitle;
-          try {
-            const saavnFallback = await searchJioSaavn(searchQuery, 5, signal);
-            if (signal?.aborted) return resolve(null);
-            const badRe = /\b(meditation|spa|lullaby|karaoke|instrumental|tribute|piano cover)\b/i;
-            const relevantSaavn = (saavnFallback || []).find(r =>
-              r && r.streamUrl && !badRe.test(`${r.title} ${r.author}`) &&
-              isJioSaavnResultRelevant(searchQuery, r.title, fallbackTitle, fallbackArtist)
-            );
-            if (relevantSaavn) {
-              const data = {
-                title: streamMeta?.title || relevantSaavn.title,
-                author: streamMeta?.author || relevantSaavn.author,
-                duration: streamMeta?.duration || relevantSaavn.duration,
-                streamUrl: relevantSaavn.streamUrl,
-                artworkUrl: streamMeta?.artworkUrl || relevantSaavn.artworkUrl
-              };
-              directStreamCache.set(cleanKey, { time: Date.now(), data });
-              return resolve(data);
-            }
-          } catch (e) {}
-        }
-
-        if (signal?.aborted) return resolve(null);
-        // Final Fallback: full JSON metadata extraction with yt-dlp
-        executeYtDlp(
-          ["-j", "-f", "ba/ba*/bestaudio/b/best", "--no-playlist", "--no-warnings", target],
-          { maxBuffer: 15 * 1024 * 1024, timeout: 15000, signal },
-          (err2, stdout2) => {
-            if (signal?.aborted) return resolve(null);
-            if (err2 || !stdout2) return resolve(null);
-            try {
-              const info = JSON.parse(stdout2.trim().split("\n")[0]);
-              if (info && info.url) {
-                const vMatch = target.match(/[?&]v=([a-zA-Z0-9_-]{11})/i) || target.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/i);
-                const derivedThumb = (vMatch && vMatch[1]) ? `https://i.ytimg.com/vi/${vMatch[1]}/hqdefault.jpg` : null;
-                const data = {
-                  title: streamMeta?.title || info.title || "YouTube Audio",
-                  author: streamMeta?.author || info.uploader || info.channel || "YouTube",
-                  duration: Math.round((info.duration || 0) * 1000) || streamMeta?.duration || 0,
-                  streamUrl: info.url,
-                  artworkUrl: streamMeta?.artworkUrl || info.thumbnail || derivedThumb || "logo.png"
-                };
-                directStreamCache.set(cleanKey, { time: Date.now(), data });
-                return resolve(data);
-              }
-            } catch (e) {}
-            resolve(null);
-          }
-        );
+        const saavnData = await tryJioSaavnStudioFallback();
+        if (saavnData) return resolve(saavnData);
+        resolve(null);
       }
     );
   });

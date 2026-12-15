@@ -130,7 +130,7 @@ public class MainActivity extends AppCompatActivity {
                 if (url == null) return false;
 
                 // Keep local bundled assets and local loopback within the webview
-                if (url.startsWith("file://") || url.startsWith("http://localhost") || url.startsWith("http://127.0.0.1")) {
+                if (url.startsWith("file://") || url.startsWith("https://appassets.androidplatform.net") || url.startsWith("http://localhost") || url.startsWith("http://127.0.0.1")) {
                     return false;
                 }
 
@@ -257,13 +257,36 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    Uri u = request.getUrl();
+                    if ("appassets.androidplatform.net".equalsIgnoreCase(u.getHost())) {
+                        String path = u.getPath();
+                        if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+                        if (path.startsWith("/assets/public/")) path = path.substring("/assets/public".length());
+                        if (path.startsWith("/")) path = path.substring(1);
+                        try {
+                            InputStream is = getAssets().open("public/" + path);
+                            String mime = guessMimeType(path);
+                            java.util.HashMap<String, String> hdrs = new java.util.HashMap<>();
+                            hdrs.put("Access-Control-Allow-Origin", "*");
+                            return new android.webkit.WebResourceResponse(mime, "UTF-8", 200, "OK", hdrs, is);
+                        } catch (Exception ignored) {
+                            // SPA fallback or missing asset
+                        }
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
                 // If a non-http scheme failed, ignore it so it doesn't navigate to white error screen
                 if (failingUrl != null && (failingUrl.startsWith("tel:") || failingUrl.startsWith("mailto:") || failingUrl.startsWith("intent:"))) {
                     return;
                 }
                 if (failingUrl != null && !failingUrl.startsWith("http://") && !failingUrl.startsWith("https://") && !failingUrl.startsWith("file://")) {
-                    view.loadUrl("file:///android_asset/public/index.html");
+                    view.loadUrl("https://appassets.androidplatform.net/index.html");
                 }
             }
 
@@ -275,7 +298,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     if (!failingUrl.startsWith("http://") && !failingUrl.startsWith("https://") && !failingUrl.startsWith("file://")) {
-                        view.loadUrl("file:///android_asset/public/index.html");
+                        view.loadUrl("https://appassets.androidplatform.net/index.html");
                     }
                 }
             }
@@ -286,9 +309,9 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Loads local bundled web assets
+        // Loads local bundled web assets over official HTTPS WebView origin (enables embedded YouTube & CORS)
         captureDeepLink(getIntent());
-        webView.loadUrl("file:///android_asset/public/index.html");
+        webView.loadUrl("https://appassets.androidplatform.net/index.html");
 
         // Handle hardware & gesture Back consistently across Android 8 - 17
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -758,6 +781,20 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private static String guessMimeType(String path) {
+        String lower = path != null ? path.toLowerCase() : "";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        return "application/octet-stream";
     }
 
     private static String mergeCookieStrings(String primary, String secondary) {
