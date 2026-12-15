@@ -26,6 +26,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -261,6 +262,14 @@ public class MainActivity extends AppCompatActivity {
         // Loads local bundled web assets
         captureDeepLink(getIntent());
         webView.loadUrl("file:///android_asset/public/index.html");
+
+        // Handle hardware & gesture Back consistently across Android 8 - 17
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                dispatchWebBack();
+            }
+        });
     }
 
     @Override
@@ -510,10 +519,9 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    @Override
-    public void onBackPressed() {
+    private void dispatchWebBack() {
         if (webView != null) {
-            webView.evaluateJavascript("(function(){ if (typeof window.handleAppBack === 'function') { return window.handleAppBack(); } return false; })()", new ValueCallback<String>() {
+            webView.evaluateJavascript("(function(){ try { if (typeof window.handleAppBack === 'function') { return window.handleAppBack(); } } catch(e) {} return false; })()", new ValueCallback<String>() {
                 @Override
                 public void onReceiveValue(String value) {
                     new Handler(Looper.getMainLooper()).post(() -> {
@@ -521,15 +529,10 @@ public class MainActivity extends AppCompatActivity {
                             return;
                         }
 
-                        if (webView.canGoBack()) {
-                            webView.goBack();
-                            return;
-                        }
-
                         long currentTime = System.currentTimeMillis();
                         if (currentTime - lastBackPressedTime < 2000) {
                             if (exitToast != null) exitToast.cancel();
-                            MainActivity.super.onBackPressed();
+                            finish();
                         } else {
                             lastBackPressedTime = currentTime;
                             exitToast = Toast.makeText(MainActivity.this, "Press back again to exit", Toast.LENGTH_SHORT);
@@ -539,8 +542,14 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
         } else {
-            super.onBackPressed();
+            finish();
         }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        dispatchWebBack();
     }
 
     @Override

@@ -3490,43 +3490,80 @@ function handleAppBack() {
   const overlay = document.getElementById("expandedNowPlayingOverlay");
   if (overlay && overlay.classList.contains("active")) {
     if (typeof closeExpandedPlayer === "function") closeExpandedPlayer();
+    else {
+      overlay.classList.remove("active");
+      overlay.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("modal-open");
+    }
     return true;
   }
 
-  // 2. If any modal is open -> close it
-  const profileModal = document.getElementById("modalUserProfile");
-  if (profileModal && profileModal.style.display !== "none") {
-    profileModal.style.display = "none";
-    return true;
-  }
-  const spotifyModal = document.getElementById("spotifyLinkModal");
-  if (spotifyModal && !spotifyModal.classList.contains("hidden")) {
-    spotifyModal.classList.add("hidden");
+  // 2. If mobile navigation drawer is open -> close it
+  const mobileDrawer = document.getElementById("mobileMenuDrawer");
+  if (mobileDrawer && mobileDrawer.style.display !== "none" && getComputedStyle(mobileDrawer).display !== "none") {
+    mobileDrawer.style.display = "none";
+    mobileDrawer.classList.remove("active", "open");
+    mobileDrawer.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+    document.body.style.overflow = "";
     return true;
   }
 
-  // 3. If right panel is open -> close it
+  // 3. If any modal overlay is open -> close it cleanly
+  const flexModals = [
+    "modalUserProfile",
+    "modalTuneTaste",
+    "modalEqualizer",
+    "modalSleepTimer",
+    "modalAudioQuality"
+  ];
+  for (const modalId of flexModals) {
+    const m = document.getElementById(modalId);
+    if (m && m.style.display !== "none" && getComputedStyle(m).display !== "none") {
+      m.style.display = "none";
+      document.body.classList.remove("modal-open");
+      return true;
+    }
+  }
+
+  const hiddenClassModals = ["spotifyLinkModal", "youtubeLinkModal"];
+  for (const modalId of hiddenClassModals) {
+    const m = document.getElementById(modalId);
+    if (m && !m.classList.contains("hidden") && getComputedStyle(m).display !== "none") {
+      m.classList.add("hidden");
+      m.style.display = "none";
+      document.body.classList.remove("modal-open");
+      return true;
+    }
+  }
+
+  // 4. If right panel is open -> close it
   const rightPanel = document.getElementById("rightNowPlayingPanel");
-  if (rightPanel && rightPanel.style.display !== "none") {
+  if (rightPanel && rightPanel.style.display !== "none" && getComputedStyle(rightPanel).display !== "none") {
     rightPanel.style.display = "none";
     document.getElementById("spotifyAppRoot")?.classList.remove("has-right-panel");
     return true;
   }
 
-  // 4. If in a sub-view (playlist, search, quran, queue, liked) -> go back to previous view
+  // 5. If in a sub-view (playlist, search, quran, queue, liked, lyrics) -> go back to previous view
   if (viewHistoryStack.length > 1) {
-    const popped = viewHistoryStack.pop(); // Remove current
-    forwardHistoryStack.push(popped);
+    const popped = viewHistoryStack.pop();
+    if (popped && popped !== currentActiveView) {
+      forwardHistoryStack.push(popped);
+    } else if (currentActiveView) {
+      forwardHistoryStack.push(currentActiveView);
+    }
     const prevView = viewHistoryStack[viewHistoryStack.length - 1] || "home";
     switchView(prevView, false);
     return true;
   } else if (currentActiveView !== "home") {
     forwardHistoryStack.push(currentActiveView);
+    viewHistoryStack = ["home"];
     switchView("home", false);
     return true;
   }
 
-  // 5. At home root with nothing open
+  // 6. At home root with nothing open -> allow double-back exit toast in Android
   return false;
 }
 window.handleAppBack = handleAppBack;
