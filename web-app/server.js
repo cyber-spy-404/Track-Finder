@@ -2241,7 +2241,7 @@ const server = http.createServer(async (req, res) => {
   const { abortController } = registerIncomingRequest(req, res, pathname, parsedUrl);
   if (abortController?.signal?.aborted || res.headersSent) return;
 
-  // SimpMusic YouTube Music Backend Routes (/api/ytmusic/*)
+  // SimpMusic YouTube Music Backend Routes (/api/ytmusic/*) & Google OAuth2
   if (pathname.startsWith("/api/ytmusic")) {
     const handledYtm = await ytmBackend.handleYtmHttpRequest({
       req,
@@ -2254,6 +2254,17 @@ const server = http.createServer(async (req, res) => {
       GUEST_USER_ID
     });
     if (handledYtm) return;
+  }
+  if (pathname === "/auth/google" || pathname === "/auth/google/callback" || pathname === "/api/auth/google/status") {
+    const handledGoogle = await ytmBackend.handleGoogleOAuthRoutes({
+      req,
+      res,
+      pathname,
+      parsedUrl,
+      userStore,
+      port: PORT
+    });
+    if (handledGoogle) return;
   }
 
   // --------------------------------------------------------------------------

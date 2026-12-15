@@ -578,7 +578,7 @@ public class MainActivity extends AppCompatActivity {
                             String ytmCookie = cm.getCookie("https://music.youtube.com");
                             String ytCookie = cm.getCookie("https://www.youtube.com");
                             String merged = mergeCookieStrings(ytmCookie, ytCookie);
-                            if (merged != null && (merged.contains("SAPISID=") || merged.contains("__Secure-3PAPISID="))) {
+                            if (merged != null && (merged.contains("SAPISID=") || merged.contains("__Secure-3PAPISID=") || (merged.contains("SID=") && merged.contains("HSID=")))) {
                                 completed[0] = true;
                                 SharedPreferences prefs = MainActivity.this.getSharedPreferences(PREFS_YTM, Context.MODE_PRIVATE);
                                 prefs.edit().putString(KEY_YTM_COOKIE, merged).apply();
@@ -613,6 +613,7 @@ public class MainActivity extends AppCompatActivity {
                             super.onPageFinished(view, url);
                             if (url != null && (url.startsWith("https://music.youtube.com") || url.contains("youtube.com/signin"))) {
                                 tryFinishLogin.run();
+                                new Handler(Looper.getMainLooper()).postDelayed(tryFinishLogin, 500);
                             }
                         }
                     });

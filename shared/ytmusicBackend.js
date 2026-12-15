@@ -875,6 +875,105 @@ async function handleYtmHttpRequest({ req, res, pathname, parsedUrl, getSessionU
   return false;
 }
 
+async function handleGoogleOAuthRoutes({ req, res, pathname, parsedUrl, userStore, port = 3050 }) {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
+
+  if (pathname === "/api/auth/google/status") {
+    sendJson(res, 200, {
+      success: true,
+      configured: Boolean(clientId && clientSecret)
+    });
+    return true;
+  }
+
+  if (pathname === "/auth/google") {
+    const proto = req.headers["x-forwarded-proto"] || "http";
+    const host = req.headers.host || `localhost:${port}`;
+    const origin = `${proto}://${host}`;
+    if (!clientId || !clientSecret) {
+      res.writeHead(302, { "Location": "/?google_auth=picker" });
+      res.end();
+      return true;
+    }
+    const redirectUri = `${origin}/auth/google/callback`;
+    const state = crypto.randomBytes(16).toString("hex");
+    const authUrl =
+      `https://accounts.google.com/o/oauth2/v2/auth` +
+      `?client_id=${encodeURIComponent(clientId)}` +
+      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&response_type=code` +
+      `&scope=${encodeURIComponent("openid email profile")}` +
+      `&access_type=offline` +
+      `&prompt=select_account` +
+      `&state=${encodeURIComponent(state)}`;
+    res.writeHead(302, {
+      "Location": authUrl,
+      "Set-Cookie": `ahm_google_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`
+    });
+    res.end();
+    return true;
+  }
+
+  if (pathname === "/auth/google/callback") {
+    const code = parsedUrl.searchParams.get("code");
+    const state = parsedUrl.searchParams.get("state");
+    const cookieHeader = req.headers["cookie"] || "";
+    const stateMatch = cookieHeader.match(/ahm_google_state=([^;]+)/);
+    const expectedState = stateMatch ? stateMatch[1] : null;
+    if (!code || !state || !expectedState || state !== expectedState || !clientId || !clientSecret) {
+      res.writeHead(302, { "Location": "/?google_auth=failed" });
+      res.end();
+      return true;
+    }
+    const proto = req.headers["x-forwarded-proto"] || "http";
+    const host = req.headers.host || `localhost:${port}`;
+    const redirectUri = `${proto}://${host}/auth/google/callback`;
+    try {
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          grant_type: "authorization_code",
+          redirect_uri: redirectUri
+        })
+      });
+      const tokenData = await tokenRes.json();
+      if (tokenData.access_token) {
+        const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` }
+        });
+        const gUser = await userRes.json();
+        if (gUser && gUser.email) {
+          const result = userStore.oauthLoginCustomer({
+            provider: "google",
+            email: gUser.email,
+            name: gUser.name || gUser.email.split("@")[0],
+            avatar: gUser.picture || "logo.png",
+            providerId: gUser.id || `google_${gUser.email}`
+          });
+          if (result && result.success && result.token) {
+            res.writeHead(302, {
+              "Location": `/?token=${encodeURIComponent(result.token)}`,
+              "Set-Cookie": `ahm_auth_token=${encodeURIComponent(result.token)}; Path=/; Max-Age=2592000; SameSite=Lax`
+            });
+            res.end();
+            return true;
+          }
+        }
+      }
+    } catch (_) {}
+    res.writeHead(302, { "Location": "/?google_auth=failed" });
+    res.end();
+    return true;
+  }
+
+  return false;
+}
+
 module.exports = {
   createSapisidHash,
   parseCookieMap,
@@ -892,5 +991,6 @@ module.exports = {
   rateYtmTrack,
   parseSearchQueryAndFilter,
   scoreTrackSearchRelevance,
-  handleYtmHttpRequest
+  handleYtmHttpRequest,
+  handleGoogleOAuthRoutes
 };

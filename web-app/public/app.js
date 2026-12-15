@@ -1022,6 +1022,9 @@ window.handleYtMusicCookieLogin = async function(cookieStr) {
     type: "google"
   };
   localStorage.setItem("ahm_cached_user", JSON.stringify(currentUser));
+  if (typeof window.handleNativeGoogleSignIn === "function") {
+    try { window.handleNativeGoogleSignIn(acc.email || acc.name || "ytm_user@gmail.com"); } catch (_) {}
+  }
   updateUserProfileUI();
   renderYtMusicAccountCard();
   if (document.getElementById("modalUserProfile")?.style.display === "flex") openProfileModal();
@@ -1030,15 +1033,97 @@ window.handleYtMusicCookieLogin = async function(cookieStr) {
   showToast(`Signed in to YouTube Music as ${acc.name || "Google User"}`);
 };
 
+function openWebGoogleLoginModal() {
+  document.getElementById("webGoogleLoginOverlay")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "webGoogleLoginOverlay";
+  overlay.className = "spotify-modal-backdrop";
+  overlay.style.display = "flex";
+  overlay.style.zIndex = "100020";
+  overlay.innerHTML = `
+    <div class="spotify-modal-card" style="max-width: 420px; width: 92vw; padding: 20px;">
+      <div class="modal-header" style="margin-bottom: 12px;">
+        <h3 class="modal-title" style="display:flex;align-items:center;gap:8px;margin:0;">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.22 7.21 24 12 24z"/><path fill="#FBBC05" d="M5.02 14.03c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.17H1.01C.37 7.45 0 8.88 0 10.35s.37 2.9 1.01 4.18l4.01-3.14z"/><path fill="#EA4335" d="M12 4.75c1.79 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.78 1.01 6.83l4.01 3.14C6 6.94 8.75 4.75 12 4.75z"/></svg>
+          <span>Sign in with Google</span>
+        </h3>
+        <button type="button" id="btnCloseWebGoogleModal" class="modal-close-btn">✕</button>
+      </div>
+      <p style="font-size:0.82rem;color:var(--text-secondary);margin:0 0 14px;">
+        Sign in with your Google Account to sync your profile, favorites &amp; playlists, or connect YouTube Music directly.
+      </p>
+      <button type="button" id="btnWebGoogleChooser" class="btn-google-ytm-signin" style="width:100%;justify-content:center;padding:11px 16px;font-size:0.88rem;margin-bottom:12px;">
+        Continue with Google Account
+      </button>
+      <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;margin-top:4px;">
+        <div style="font-size:0.78rem;font-weight:700;color:var(--text-primary);margin-bottom:6px;">Sync YouTube Music Library (Optional)</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <a href="https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F" target="_blank" rel="noopener" class="simpmusic-playall-pill" style="text-decoration:none;display:inline-flex;align-items:center;">1. Open YT Music ↗</a>
+          <span style="font-size:0.74rem;color:var(--text-secondary);align-self:center;">2. Paste YTM cookie if syncing Likes</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="inputWebYtmCookie" class="auth-text-input" placeholder="Paste YTM Cookie header (SAPISID=...)" style="flex:1;font-size:0.78rem;padding:8px 10px;">
+          <button type="button" id="btnWebSaveYtmCookie" class="btn-save-taste" style="width:auto;padding:8px 12px;font-size:0.78rem;">Connect</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  overlay.querySelector("#btnCloseWebGoogleModal")?.addEventListener("click", close);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+
+  overlay.querySelector("#btnWebGoogleChooser")?.addEventListener("click", async () => {
+    try {
+      const stRes = await fetch(resolveApiUrl("/api/auth/google/status")).then(r => r.json()).catch(() => ({}));
+      if (stRes && stRes.configured) {
+        window.location.href = resolveApiUrl("/auth/google");
+        return;
+      }
+    } catch (_) {}
+
+    close();
+    if (window.AuthService && typeof window.AuthService.showGoogleAccountChooserModal === "function") {
+      window.AuthService.showGoogleAccountChooserModal(async (res) => {
+        if (res && res.success && res.user) {
+          if (res.token) localStorage.setItem("ahm_session_token", res.token);
+          currentUser = res.user;
+          localStorage.setItem("ahm_cached_user", JSON.stringify(res.user));
+          YtmClient.account = {
+            authenticated: true,
+            name: res.user.displayName || res.user.username,
+            email: res.user.email || "",
+            avatar: res.user.avatar || "logo.png"
+          };
+          localStorage.setItem("ahm_ytm_account", JSON.stringify(YtmClient.account));
+          updateUserProfileUI();
+          renderYtMusicAccountCard();
+          await loadUserFavorites();
+          await loadUserQueue();
+          await loadDailyRecommendations(true);
+          saveUserVault();
+          if (document.getElementById("modalUserProfile")?.style.display === "flex") openProfileModal();
+          showToast(`Signed in with Google as ${res.user.displayName || res.user.email}`);
+        }
+      });
+    }
+  });
+
+  overlay.querySelector("#btnWebSaveYtmCookie")?.addEventListener("click", () => {
+    const val = (overlay.querySelector("#inputWebYtmCookie")?.value || "").trim();
+    if (!val) return showToast("Paste a valid YouTube Music cookie first");
+    close();
+    window.handleYtMusicCookieLogin(val);
+  });
+}
+
 function triggerGoogleYtMusicLogin() {
   if (window.AndroidAudioBridge && typeof window.AndroidAudioBridge.openYtMusicLogin === "function") {
     window.AndroidAudioBridge.openYtMusicLogin();
     return;
   }
-  const cookieInput = window.prompt("Sign in at music.youtube.com and paste your session Cookie (containing SAPISID) to connect YouTube Music:");
-  if (cookieInput && cookieInput.trim()) {
-    window.handleYtMusicCookieLogin(cookieInput.trim());
-  }
+  openWebGoogleLoginModal();
 }
 window.triggerGoogleYtMusicLogin = triggerGoogleYtMusicLogin;
 

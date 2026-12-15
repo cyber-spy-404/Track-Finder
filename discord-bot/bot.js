@@ -3158,6 +3158,17 @@ const webServer = http.createServer(async (req, res) => {
     });
     if (handledYtm) return;
   }
+  if (pathname === "/auth/google" || pathname === "/auth/google/callback" || pathname === "/api/auth/google/status") {
+    const handledGoogle = await ytmBackend.handleGoogleOAuthRoutes({
+      req,
+      res,
+      pathname,
+      parsedUrl,
+      userStore,
+      port: process.env.PORT || 3050
+    });
+    if (handledGoogle) return;
+  }
   // Lightweight Keep-Alive / Health Endpoint (For Render Cron & Uptime Monitors)
   if (pathname === "/api/health" || pathname === "/health" || pathname === "/ping" || pathname === "/api/ping") {
     res.writeHead(200, {
